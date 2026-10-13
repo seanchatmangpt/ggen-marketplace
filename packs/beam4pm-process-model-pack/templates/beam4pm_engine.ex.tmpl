@@ -337,6 +337,22 @@ defmodule {{ module }} do
       %{"error" => msg} -> {:error, {:engine, msg}}
       decoded -> {:ok, decoded}
     end
+{%- elif error_collapse == "ok_flag_refusal" %}
+    # bpm:ErrorCollapse_ok_flag_refusal: a response with "ok" => false is a
+    # typed refusal regardless of what else it carries -- the refusal payload
+    # is the "error" value (kind/engine/dialect/message), never a success.
+    # bpm:ErrorCollapse_single_key_inspect: only a response whose SOLE key is
+    # "error" (no "ok" flag) is a plain op failure, reported as {:engine, _}.
+    case JSON.decode!(out) do
+      %{"ok" => false, "error" => err} ->
+        {:error, {:refused, err}}
+
+      %{"error" => err} = decoded when map_size(decoded) == 1 ->
+        {:error, {:engine, inspect(err)}}
+
+      decoded ->
+        {:ok, decoded}
+    end
 {%- else %}
     # bpm:ErrorCollapse_single_key_inspect: only a response whose SOLE key is
     # "error" is an op failure. A response carrying "error" alongside other
