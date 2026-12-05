@@ -8,11 +8,13 @@ sparql:
            (SAMPLE(?support_subdir) AS ?support_subdir)
            (SAMPLE(?validate_delegate_module) AS ?validate_delegate_module)
            (SAMPLE(?validate_delegate_function) AS ?validate_delegate_function)
+           (SAMPLE(?dsl_error_format) AS ?dsl_error_format)
     WHERE {
       ?s a aex:AshExtensionSpec ; aex:packageName ?package_name ; aex:moduleName ?module_name .
       OPTIONAL { ?s aex:supportSubdir ?support_subdir }
       OPTIONAL { ?s aex:validateDelegateModule ?validate_delegate_module }
       OPTIONAL { ?s aex:validateDelegateFunction ?validate_delegate_function }
+      OPTIONAL { ?s aex:dslErrorFormat ?dsl_error_format }
       FILTER NOT EXISTS { ?s aex:fixtureOnly true }
     } GROUP BY ?package_name ?module_name
   verifiers: |
@@ -61,11 +63,21 @@ defmodule {{ module_name }}.Verify do
             :ok
 
           {:error, refusals} ->
+{% if dsl_error_format | default(value="") == "structured" %}
+            module = Spark.Dsl.Verifier.get_persisted(dsl_state, :module)
+            # Only the FIRST refusal becomes the DslError (its path/message); the remaining
+            # refusals appear only as text appended to that message ("; also: ..."). Whether
+            # Spark accepts a list of errors from a verifier is unconfirmed, so none is returned.
+            [first | rest] = refusals
+
+            {:error, to_error(first, module, rest)}
+{% else %}
             {:error,
              Spark.Error.DslError.exception(
                message: Enum.map_join(refusals, "; ", &"#{&1.code}: #{&1.detail}"),
                path: []
              )}
+{% endif %}
         end
 {% elif verifiers | length > 0 %}
         with {% for v in verifiers %}:ok <- check_{{ v.verifier_name }}(compiled){% if not loop.last %},
@@ -91,5 +103,21 @@ defmodule {{ module_name }}.Verify do
     :ok
   end
 {% endfor %}
+{% endif %}
+{% if validate_delegate_module and validate_delegate_function and (dsl_error_format | default(value="") == "structured") %}
+
+  defp to_error(%{code: code, detail: detail, path: path}, module, rest) do
+    extra =
+      case rest do
+        [] -> ""
+        _ -> "; also: " <> Enum.map_join(rest, "; ", &"#{&1.code} at #{inspect(&1.path)}: #{&1.detail}")
+      end
+
+    Spark.Error.DslError.exception(
+      module: module,
+      message: "#{code}: #{detail}#{extra}",
+      path: path
+    )
+  end
 {% endif %}
 end

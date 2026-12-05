@@ -28,7 +28,15 @@ defmodule RegenerationSpecimen.Generator do
     "{:or, [:string, {:list, :string}]}"
   end
 
-  defp render_type(%{type: t}) when t in ~w(atom string boolean integer any) do
+  defp render_type(%{type: "custom", custom_module: mod, custom_function: fun}) do
+    "{:custom, #{mod}, :#{fun}, []}"
+  end
+
+  defp render_type(%{type: "list_custom", custom_module: mod, custom_function: fun}) do
+    "{:list, {:custom, #{mod}, :#{fun}, []}}"
+  end
+
+  defp render_type(%{type: t}) when t in ~w(atom string boolean integer pos_integer any) do
     ":#{t}"
   end
 

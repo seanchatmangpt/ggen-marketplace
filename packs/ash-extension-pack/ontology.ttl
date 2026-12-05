@@ -87,11 +87,15 @@ aex:fieldOf      a rdf:Property ; rdfs:domain aex:EntitySchemaField ; rdfs:range
 aex:fieldOrder   a rdf:Property ; rdfs:domain aex:EntitySchemaField .
 aex:fieldName    a rdf:Property ; rdfs:domain aex:EntitySchemaField .
 aex:fieldType    a rdf:Property ; rdfs:domain aex:EntitySchemaField ;
-    rdfs:comment "closed set: atom | string | boolean | integer | module | list_atom | list_string | or_string_list_string | one_of | any. \"one_of\" and \"or_string_list_string\" are shape markers -- one_of's actual enum values come from aex:fieldOneOfValue rows; or_string_list_string renders the exact {:or, [:string, {:list, :string}]} union ash_r2rml's Class.iri uses." .
+    rdfs:comment "closed set: atom | string | boolean | integer | pos_integer | module | list_atom | list_string | or_string_list_string | one_of | custom | list_custom | any. \"one_of\" and \"or_string_list_string\" are shape markers -- one_of's actual enum values come from aex:fieldOneOfValue rows; or_string_list_string renders the exact {:or, [:string, {:list, :string}]} union ash_r2rml's Class.iri uses; custom/list_custom require aex:fieldCustomModule + aex:fieldCustomFunction." .
 aex:fieldRequired a rdf:Property ; rdfs:domain aex:EntitySchemaField .
 aex:fieldDoc     a rdf:Property ; rdfs:domain aex:EntitySchemaField .
 aex:fieldDefault a rdf:Property ; rdfs:domain aex:EntitySchemaField ;
     rdfs:comment "optional literal Elixir default value source, e.g. \":iri\" or \":literal\" or \"[]\" -- rendered verbatim after `default:`." .
+aex:fieldCustomModule a rdf:Property ; rdfs:domain aex:SchemaField ;
+    rdfs:comment "Elixir module name (without leading colon) for fieldType=custom or list_custom, e.g. AshAffidavit.Resource.Validate." .
+aex:fieldCustomFunction a rdf:Property ; rdfs:domain aex:SchemaField ;
+    rdfs:comment "Elixir function atom name (without leading colon) on aex:fieldCustomModule for fieldType=custom or list_custom." .
 
 aex:FieldOneOfValue a rdfs:Class ;
     rdfs:label "One allowed atom value for a fieldType=\"one_of\" field, ordered (ash_r2rml's Subject.term_type: {:one_of, [:iri, :blank_node]})." .
@@ -166,6 +170,8 @@ aex:validateDelegateModule a rdf:Property ; rdfs:domain aex:AshExtensionSpec ;
     rdfs:comment "optional -- when set (with aex:validateDelegateFunction), the generated Verify module's compiled-present branch delegates business validation to `Module.function(compiled)` instead of the per-aex:Verifier `with`-chain, mirroring ash_r2rml's exact 2-branch shape (resource.ex:492-511): nil-check stays inline, a separate module's `validate/1` does the real check, `:ok -> :ok`, `{:error, refusals} -> Spark.Error.DslError.exception(message: Enum.map_join(refusals, \"; \", &\"#{&1.code}: #{&1.detail}\"))`. Absent means the existing per-aex:Verifier default chain is used (unchanged)." .
 aex:validateDelegateFunction a rdf:Property ; rdfs:domain aex:AshExtensionSpec ;
     rdfs:comment "function name (atom, no colon) on aex:validateDelegateModule, arity 1, returning :ok | {:error, [%{code: _, detail: _}]}. Only meaningful when aex:validateDelegateModule is set." .
+aex:dslErrorFormat a rdf:Property ; rdfs:domain aex:AshExtensionSpec ;
+    rdfs:comment "optional -- \"structured\" opts verify.ex into Spark.Error.DslError with module: and first refusal path: plus \"; also: ...\". Absent keeps flat path: []." .
 
 aex:legacyAdapterModule a rdf:Property ; rdfs:domain aex:AshExtensionSpec ;
     rdfs:comment "optional -- when set (with aex:legacyAdapterFunction), the generated Info module's result-tuple getter rescues to `Module.function(resource)` on any error, mirroring ash_r2rml's Info.mapping_result/1 (resource.ex:527-534, `rescue _ -> AshR2RML.Resource.LegacyAdapter.convert(resource)`). Absent means no rescue clause (a plain {:error, ...} on absence, unchanged)." .

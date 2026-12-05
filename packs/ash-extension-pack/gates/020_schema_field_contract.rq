@@ -51,7 +51,7 @@ SELECT ?s ?missing WHERE {
     FILTER (?value != "atom" && ?value != "string" && ?value != "boolean"
             && ?value != "integer" && ?value != "module" && ?value != "list_atom"
             && ?value != "list_string" && ?value != "or_string_list_string"
-            && ?value != "one_of" && ?value != "any")
+            && ?value != "one_of" && ?value != "pos_integer" && ?value != "custom" && ?value != "list_custom" && ?value != "any")
     BIND(aex:fieldType AS ?missing)
   }
   UNION {
@@ -59,7 +59,7 @@ SELECT ?s ?missing WHERE {
     FILTER (?value != "atom" && ?value != "string" && ?value != "boolean"
             && ?value != "integer" && ?value != "module" && ?value != "list_atom"
             && ?value != "list_string" && ?value != "or_string_list_string"
-            && ?value != "one_of" && ?value != "any")
+            && ?value != "one_of" && ?value != "pos_integer" && ?value != "custom" && ?value != "list_custom" && ?value != "any")
     BIND(aex:sectionFieldType AS ?missing)
   }
   UNION {
@@ -67,6 +67,12 @@ SELECT ?s ?missing WHERE {
     ?s a aex:EntitySchemaField ; aex:fieldType "one_of" .
     FILTER NOT EXISTS { ?v a aex:FieldOneOfValue ; aex:oneOfValueOf ?s }
     BIND(aex:fieldType AS ?missing)
+  }
+  UNION {
+    ?s a aex:EntitySchemaField ; aex:fieldType ?ft .
+    FILTER (?ft = "custom" || ?ft = "list_custom")
+    FILTER NOT EXISTS { ?s aex:fieldCustomModule ?m ; aex:fieldCustomFunction ?fn }
+    BIND(aex:fieldCustomModule AS ?missing)
   }
 }
 ORDER BY ?s ?missing
