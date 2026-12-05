@@ -1,9 +1,9 @@
 # canonical-ash-projection-generator
 
 ggen pack projecting the canonical Ash semantic map as Turtle:
-`generated/ash/semantic_map.ttl` (resources, attributes, Ash types, primary
+`projections/ash/semantic_map.ttl` (resources, attributes, Ash types, primary
 keys, semantic predicates, source digests) and
-`generated/ash/semantic_map_a2a.ttl` (A2A capability surface —
+`projections/ash/semantic_map_a2a.ttl` (A2A capability surface —
 `apg:Skill`/`apg:SkillArgument` individuals under
 `<urn:ash-a2a:vocab:>` / `<https://a2a-protocol.org/ontology#>`, grounded in
 the compiled capability index of `lib/ash_a2a/capability_index/compiler.ex`).
@@ -55,7 +55,7 @@ Per the shadcn v0.2.0 / F3 house pattern (receipt:
    pack by path + a witness ontology declaring one `apg:ProjectionProfile`,
    one gated `apg:Resource` with a primary-key attribute and one
    `apg:Skill` with two `apg:SkillArgument`s → `ggen sync run --skip-ea-admission`
-   must exit 0 and write both `generated/ash/*.ttl` files.
+   must exit 0 and write both `projections/ash/*.ttl` files.
 3. Structural validity: `rapper` / rdflib parse both projected TTLs — must
    exit 0 (TTL parse tier).
 4. Anti-vacuity flip: `gates/020_primary_key.rq` run via rdflib on the
