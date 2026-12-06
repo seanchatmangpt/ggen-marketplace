@@ -15,6 +15,7 @@ Digests (all sha256 lowercase hex):
 from __future__ import annotations
 
 import hashlib
+import pathlib
 import sys
 from pathlib import Path
 
@@ -25,6 +26,10 @@ PACK_ROOT = Path(__file__).resolve().parents[1]
 QRI_QUAL = PACK_ROOT.parent / "qri-qualification-profile-pack" / "qualification"
 if str(QRI_QUAL) not in sys.path:
     sys.path.insert(0, str(QRI_QUAL))
+# The sibling pack's ggen.lock pins its content hash: a stray __pycache__ written by this import
+# would change that hash and refuse the next in-repo qualification (FM-PACK-008). Never write
+# bytecode into a pack source tree.
+sys.dont_write_bytecode = True
 import rdfc  # noqa: E402  (reused from qri-qualification-profile-pack; never copied)
 
 QRI = "https://seanchatmangpt.github.io/packs/qri-qualification-profile-pack#"
@@ -137,7 +142,19 @@ def binding_node(graph: Graph) -> URIRef:
 
 
 if __name__ == "__main__":
-    graph = Graph().parse(sys.argv[1])
+    if len(sys.argv) < 2:
+        print("usage: receipt.py <binding.ttl>")
+        sys.exit(3)
+    p = pathlib.Path(sys.argv[1])
+    if not p.is_file():
+        print("REFUSED:receipt-file-missing")
+        sys.exit(3)
+    graph = Graph()
+    try:
+        graph.parse(str(p))
+    except Exception as exc:
+        print(f"REFUSED_STRUCTURAL:{exc}")
+        sys.exit(3)
     node = binding_node(graph)
     contract = next(graph.objects(node, URIRef(QCB + "contract")))
     print(contract_digest(graph, contract))

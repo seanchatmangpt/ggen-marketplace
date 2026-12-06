@@ -44,6 +44,8 @@ sys.path.insert(0, str(REPO / "scripts"))
 import qualify_packs as q  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("literal_scan", PACK / "gates" / "050_literal_scan.py")
+if _spec is None or _spec.loader is None:
+    raise RuntimeError("cannot load gates/050_literal_scan.py: module spec unavailable")
 literal_scan = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(literal_scan)
 
@@ -178,9 +180,14 @@ def derive_entries():
     g = rdflib.Graph()
     g.parse(PACK / "ontology.ttl")
     g.parse(QUAL / "consumer.ttl")
-    fields = sorted(((int(g.value(f, es.fieldOrder)), str(g.value(f, es.fieldName)))
-                     for f in g.objects(es.CanonLinesV1, es.canonField)))
-    fields = [n for _, n in fields]
+    pairs = []
+    for f in g.objects(es.CanonLinesV1, es.canonField):
+        order = g.value(f, es.fieldOrder)
+        name = g.value(f, es.fieldName)
+        if order is None or name is None:
+            raise RuntimeError(f"canon field {f} missing fieldOrder/fieldName")
+        pairs.append((int(str(order)), str(name)))
+    fields = [n for _, n in sorted(pairs)]
     genesis = str(g.value(es.DefaultChainPolicy, es.genesisHash))
     alg = str(g.value(g.value(es.DefaultChainPolicy, es.hashAlgorithm), es.algorithmName))
     entries = {}
@@ -222,6 +229,8 @@ def regen_consumer(write: bool) -> bool:
     new = text
     for e in derive_entries().values():
         m = re.search(rf"es:{e['name']} a es:ChainEntry.*?\" \.\n", new, re.S)
+        if m is None:
+            raise RuntimeError(f"consumer.ttl: no ChainEntry block for es:{e['name']}")
         block = m.group(0)
         nb = re.sub(r'es:parentHash "[0-9a-f]+"', f'es:parentHash "{e["parent_hash"]}"', block)
         nb = re.sub(r'es:entryHash "[0-9a-f]+"', f'es:entryHash "{e["hash"]}"', nb)
@@ -235,10 +244,13 @@ def regen_consumer(write: bool) -> bool:
 class Report:
     def __init__(self):
         self.failed = False
+        self.unverified = []
 
     def line(self, status, name, detail=""):
         if status in ("REFUSED", "FAILED"):
             self.failed = True
+        if status == "UNVERIFIED":
+            self.unverified.append(name)
         print(f"{status:10} {name}" + (f": {detail}" if detail else ""))
 
 
@@ -284,7 +296,10 @@ def check_gates(rep):
         "unsupported-language": ('es:BadPolicy a es:ChainPolicy ; es:hashAlgorithm es:Blake2b256 ; es:targetLanguage es:LangRs ; '
                                  'es:policyPrecedence 5 ; es:genesisHash "0" ; es:canonicalization es:CanonLinesV1 .\n', False, "supported-set"),
     }
-    e3 = re.search(r'ToyChainE3 a es:ChainEntry.*?es:entryHash "([0-9a-f]+)"', base, re.S).group(1)
+    e3m = re.search(r'ToyChainE3 a es:ChainEntry.*?es:entryHash "([0-9a-f]+)"', base, re.S)
+    if e3m is None:
+        raise RuntimeError("base graph: no es:entryHash for ToyChainE3")
+    e3 = e3m.group(1)
     for name, (extra, should_pass, needle) in cases.items():
         extra = extra.replace("@E3HASH@", e3)
         with tempfile.TemporaryDirectory() as t:
@@ -406,7 +421,7 @@ def check_mutation(rep):
 
 
 def b3(data: str) -> str:
-    return subprocess.run(["b3sum", "--no-names"], input=data.encode(), capture_output=True).stdout.decode().strip()
+    return subprocess.run(["b3sum", "--no-names"], input=data.encode(), capture_output=True, timeout=300).stdout.decode().strip()
 
 
 def check_affidavit(rep):
@@ -463,6 +478,9 @@ def main():
     ap.add_argument("--regen", action="store_true", help="rewrite consumer.ttl chain hashes")
     ap.add_argument("--freeze", action="store_true", help="rewrite golden.expected from the reference model")
     ap.add_argument("--only", choices=("consumer", "literal", "gates", "golden", "blake2b", "mutation", "affidavit"))
+    ap.add_argument("--allow-unverified", action="store_true",
+                    help="exit 0 when checks are UNVERIFIED solely because a verifier tool is absent "
+                         "(b3sum/bun/cargo/elixir); a loud UNVERIFIED-GATE-OPEN line is still printed")
     a = ap.parse_args()
     rep = Report()
     steps = {"consumer": lambda: check_consumer(rep, a.regen), "literal": lambda: check_literal(rep),
@@ -472,7 +490,15 @@ def main():
     for name, fn in steps.items():
         if a.only in (None, name):
             fn()
-    return 1 if rep.failed else 0
+    if rep.failed:
+        return 1
+    if rep.unverified and not a.allow_unverified:
+        print("FAIL: verifier tool absence left checks UNVERIFIED: " + ", ".join(rep.unverified))
+        print("      install the missing tools, or pass --allow-unverified to run degraded (NOT in CI)")
+        return 2
+    if rep.unverified:
+        print("UNVERIFIED-GATE-OPEN: degraded run admitted missing-verifier checks: " + ", ".join(rep.unverified))
+    return 0
 
 
 if __name__ == "__main__":

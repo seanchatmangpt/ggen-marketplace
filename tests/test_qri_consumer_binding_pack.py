@@ -64,6 +64,21 @@ def mutate(text: str, old: str, new: str) -> str:
     return text.replace(old, new)
 
 
+# The binding lives inside ontology.ttl's marked swap region (single-source law for frozen ggen
+# v26.8.11): direct `ggen sync run` courts inject a mutated binding through the same region consume.py
+# swaps. Mirrors runners/consume.py swap_binding.
+REGION_BEGIN = "# ==== BINDING-SWAP-REGION BEGIN ===="
+REGION_END = "# ==== BINDING-SWAP-REGION END ===="
+
+
+def swap_binding_region(ontology: Path, binding_text: str) -> None:
+    text = ontology.read_text(encoding="utf-8")
+    begin = text.index(REGION_BEGIN)
+    head = text.index("\n", begin) + 1
+    tail = text.index(REGION_END, head)
+    ontology.write_text(text[:head] + binding_text.rstrip("\n") + "\n\n" + text[tail:], encoding="utf-8")
+
+
 @pytest.fixture(scope="module")
 def projection(tmp_path_factory):
     """One real consume run on the beam-wasmex binding, shared by read-only courts."""
@@ -149,7 +164,7 @@ def test_c3_ggen_itself_refuses_ambiguous_binding_with_empty_generated(tmp_path)
     text = mutate(text, "qcb:chosenRealization ab:realization ;",
                   "qcb:candidateRealization ab:realization, ab:realizationB ;")
     text += "\nab:realizationB a qri:Realization .\n"
-    (consumer / "qualification" / "consumer.ttl").write_text(text, encoding="utf-8")
+    swap_binding_region(consumer / "ontology.ttl", text)
     proc = run(GGEN, "sync", "run", cwd=consumer)
     assert proc.returncode != 0
     assert "AMBIGUOUS_REALIZATION" in proc.stdout + proc.stderr
@@ -159,7 +174,7 @@ def test_c3_ggen_itself_refuses_ambiguous_binding_with_empty_generated(tmp_path)
 @needs_ggen
 def test_c3_declared_contract_digest_mismatch_refuses(tmp_path):
     text = mutate(BINDING.read_text(encoding="utf-8"),
-                  'qri:contractDigest "60dc0100b5d3a5', 'qri:contractDigest "70dc0100b5d3a5')
+                  'qri:contractDigest "f156c190c6c6', 'qri:contractDigest "a156c190c6c6')
     binding = tmp_path / "b.ttl"
     binding.write_text(text, encoding="utf-8")
     out = tmp_path / "out"
@@ -411,7 +426,7 @@ def direct_ggen_capsule(tmp_path, manifest, text):
     consumer = capsule / PACK.name
     if manifest != "ggen.toml":
         shutil.copyfile(consumer / manifest, consumer / "ggen.toml")
-    (consumer / "qualification" / "consumer.ttl").write_text(text, encoding="utf-8")
+    swap_binding_region(consumer / "ontology.ttl", text)
     return consumer
 
 
@@ -434,7 +449,7 @@ def test_ggen_sync_itself_refuses_node_binding_defects(name, mutator, code, tmp_
 
 @needs_ggen
 @pytest.mark.parametrize("name,mutator", [
-    ("bytes-zero", lambda s: mutate(s, 'dcat:byteSize "284650"', 'dcat:byteSize "0"')),
+    ("bytes-zero", lambda s: mutate(s, 'dcat:byteSize "660847"', 'dcat:byteSize "0"')),
     ("ceiling-token-datatype", lambda s: mutate(s, 'qcb:authorityCeiling "NONE" ;', 'qcb:authorityCeiling "NONE"^^xsd:token ;')),
 ])
 def test_shacl_only_defects_are_typed_refusals_not_untyped_reports(name, mutator, tmp_path):
@@ -748,7 +763,7 @@ def test_c10_qcb_node_host_and_afc_ts_host_agree_per_op_and_on_pin_refusal(tmp_p
     theirs = run("node", "--experimental-strip-types", "--no-warnings", PARITY_DRIVER, afc_host, WASM, EXAMPLES)
     assert theirs.returncode == 0, theirs.stderr
     qcb_responses, afc_responses = json.loads(qcb.stdout), json.loads(theirs.stdout)
-    assert len(qcb_responses) == 9, "positive control: all nine op examples"
+    assert len(qcb_responses) == 14, "positive control: all fourteen op examples"
     assert qcb_responses == afc_responses
 
     tampered = tmp_path / "tampered.wasm"

@@ -78,11 +78,22 @@ ZOE Marketplace / Clients (running projections)
 
 ---
 
-## 6. Where Detailed Rules & Decisions Live
+## 6. Commerce Plane
+
+- **Registry**: root [`monetization.toml`](file:///Users/sac/ggen-marketplace/monetization.toml) — admitted+validated via `scripts/marketplace.py validate`; closed key set; `backend` is `sim|real`; exactly one billing authority.
+- **Intake**: `scripts/profile_intake.py` → `solutions/<slug>/` consumer scaffold (two-pack path pins, `solution.json` lock).
+- **Deploy**: `scripts/deploy_aaif_solution.py` — entitlement gate precedes manufacture; refusal ladder exits 2–13; paid-delivery receipt chain `paid-delivery-chain/v1`; `kind|gke` produce identical plan bytes.
+- **Standing fence**: sim/`kind` is `PARTIAL_ALIVE`; real GCP actuation is `BLOCKED:vendor-onboarding`; receipts carry no DO authority.
+- **Security landings**: entitlement tokens are verified (JWT) and the entitlement endpoint is allowlisted to Google/loopback (`REFUSED_ENDPOINT_NOT_GOOGLE` / `REFUSED_ENDPOINT_NOT_LOOPBACK`); plan manifests anchor a `HEAD` ref and are compared out-of-band, not trusted from the deploy response; redeploy is idempotent, and a forged/unreadable prior receipt refuses `REFUSED_PRIOR_RECEIPT_INVALID` (exit 13).
+- **Exit-set precision**: refusal exits are the house set {2..10, 12, 13} — no exit 11; input drift detected during manufacture sits in the exit-9 family.
+
+---
+
+## 7. Where Detailed Rules & Decisions Live
 
 - **Calculus & Evidence**: [`.agents/rules/evidence.md`](file:///Users/sac/ggen-marketplace/.agents/rules/evidence.md) ($A = \mu(O^*)$, evidence states).
 - **Pack Manifest Contract**: [`.agents/rules/pack-contract.md`](file:///Users/sac/ggen-marketplace/.agents/rules/pack-contract.md) (`deny-unknown-fields`, profiles).
 - **Git & Concurrency**: [`.agents/rules/git-integration.md`](file:///Users/sac/ggen-marketplace/.agents/rules/git-integration.md) (branch discovery, locking).
 - **Security & Secrets**: [`.agents/rules/security.md`](file:///Users/sac/ggen-marketplace/.agents/rules/security.md) (token hygiene, path traversal).
 - **Role Instructions**: [`.agents/agents/`](file:///Users/sac/ggen-marketplace/.agents/agents/) (`pack-developer`, `pack-integrator`, `verifier`, etc.).
-- **Architectural Decisions**: [`docs/adr/`](file:///Users/sac/ggen-marketplace/docs/adr/) (`ADR-0001` through `ADR-0003`).
+- **Architectural Decisions**: [`docs/adr/`](file:///Users/sac/ggen-marketplace/docs/adr/) (`ADR-0001` through `ADR-0006`).

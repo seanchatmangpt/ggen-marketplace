@@ -1,0 +1,149 @@
+# strata-cas-pack ontology — content-addressed storage vocabulary.
+
+@prefix st:  <https://strata.chatman.ai/ontology#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# ── Classes ──────────────────────────────────────────────────────────
+
+st:MerkleCommit a rdfs:Class ; rdfs:label "MerkleCommit" ;
+    rdfs:comment "A Merkle-rooted commit over a quad graph." .
+
+st:KnowledgeWormhole a rdfs:Class ; rdfs:label "KnowledgeWormhole" ;
+    rdfs:comment "A content-addressed link between two graph coordinates." .
+
+st:Snapshot a rdfs:Class ; rdfs:label "Snapshot" ;
+    rdfs:comment "A point-in-time capture bound to a Merkle commit." .
+
+# ── Properties ───────────────────────────────────────────────────────
+
+st:merkleRoot a rdf:Property ; rdfs:label "merkle root" ;
+    rdfs:domain st:MerkleCommit ; rdfs:range xsd:string .
+
+st:commitParent a rdf:Property ; rdfs:label "parent commit" ;
+    rdfs:domain st:MerkleCommit ; rdfs:range st:MerkleCommit .
+
+st:sourceDigest a rdf:Property ; rdfs:label "source digest" ;
+    rdfs:domain st:KnowledgeWormhole ; rdfs:range xsd:string .
+
+st:targetDigest a rdf:Property ; rdfs:label "target digest" ;
+    rdfs:domain st:KnowledgeWormhole ; rdfs:range xsd:string .
+
+st:snapshotCommit a rdf:Property ; rdfs:label "snapshot commit" ;
+    rdfs:domain st:Snapshot ; rdfs:range st:MerkleCommit .
+
+st:abutmentStrict a rdf:Property ; rdfs:label "strict abutment" ;
+    rdfs:comment "CasSnapshotLedger::push fail-closed (src/cas.rs): same-range intervals must tile without overlap AND without gap — nearest predecessor end_epoch and successor start_epoch must abut exactly, else Err(Invalid)." ;
+    rdfs:domain st:Snapshot ; rdfs:range xsd:boolean .
+
+st:snapshotTakenAt a rdf:Property ; rdfs:label "snapshot taken at" ;
+    rdfs:domain st:Snapshot ; rdfs:range xsd:dateTime .
+
+# ── Canonicalization law ─────────────────────────────────────────────
+# Content-address law (L93, 2026-10-13): every content address in this
+# pack is the lowercase-hex SHA-256 of the UTF-8 bytes of its canonical
+# payload property. st:merkleRoot = SHA-256(st:canonicalPayload);
+# st:sourceDigest = SHA-256(st:canonicalSourcePayload);
+# st:targetDigest = SHA-256(st:canonicalTargetPayload).
+
+st:canonicalPayload a rdf:Property ; rdfs:label "canonical payload" ;
+    rdfs:comment "Byte-exact canonical payload of a MerkleCommit. Content-address law: st:merkleRoot = lowercase-hex SHA-256 of this value's UTF-8 bytes." ;
+    rdfs:domain st:MerkleCommit ; rdfs:range xsd:string .
+
+st:canonicalSourcePayload a rdf:Property ; rdfs:label "canonical source payload" ;
+    rdfs:comment "Byte-exact canonical payload of the source graph coordinate. Content-address law: st:sourceDigest = lowercase-hex SHA-256 of this value's UTF-8 bytes." ;
+    rdfs:domain st:KnowledgeWormhole ; rdfs:range xsd:string .
+
+st:canonicalTargetPayload a rdf:Property ; rdfs:label "canonical target payload" ;
+    rdfs:comment "Byte-exact canonical payload of the target graph coordinate. Content-address law: st:targetDigest = lowercase-hex SHA-256 of this value's UTF-8 bytes." ;
+    rdfs:domain st:KnowledgeWormhole ; rdfs:range xsd:string .
+
+# ── Witnessed sample individuals (minimal set) ───────────────────────
+# Three commits forming one parent chain, one cross-graph wormhole, one
+# snapshot bound to commit-002. Digests below are real SHA-256 values of
+# the canonical payloads (computed 2026-10-13, L93 lane); gates 010/020
+# and the generated runtime courts are non-vacuous against this set.
+
+st:commit-001 a st:MerkleCommit ;
+    st:merkleRoot "fd9fc6c86d8f666da7059851d9e6e45df1c288c3035f5d9475a1d871ec4ec33c" ;
+    st:canonicalPayload "strata-cas-pack genesis: sample ledger seed v1" .
+
+st:commit-002 a st:MerkleCommit ;
+    st:merkleRoot "f0575860c272837d9f63e43c098b9e74638a24d8760feaafb9f58fcf0cca3386" ;
+    st:commitParent st:commit-001 ;
+    st:canonicalPayload "strata-cas-pack append 002: pin wormhole wh-001" .
+
+st:commit-003 a st:MerkleCommit ;
+    st:merkleRoot "18d53c1eaa279405b194c9ae5983652e0d89f3bd50b62e87e1278a71a4af3037" ;
+    st:commitParent st:commit-002 ;
+    st:canonicalPayload "strata-cas-pack append 003: bind snapshot snap-001" .
+
+st:wh-001 a st:KnowledgeWormhole ;
+    st:sourceDigest "257d73489ec07c3bcf2b576b2c267000d77cb39a1215b7845eca2fb7b5590dc7" ;
+    st:targetDigest "b49af89c8ef8ae1d0bcb798e9cb579a84236f91a03d916bbb078ee6b2241cc10" ;
+    st:canonicalSourcePayload "graph S: strata protocol ontology@f326e08d1" ;
+    st:canonicalTargetPayload "graph T: strata runtime ledger state@f326e08d1" .
+
+st:snap-001 a st:Snapshot ;
+    st:snapshotCommit st:commit-002 ;
+    st:abutmentStrict true ;
+    st:snapshotTakenAt "2026-10-13T00:00:00Z"^^xsd:dateTime .
+
+# ── cas ↔ chain composition law (L-wave, 2026-10-13) ─────────────────
+# DERIVED INVARIANT (from both packs' committed truth, not invented):
+# the chain pack's shared-head KAT (witness.ttl sw:shared-kat, recomputed
+# by chain verify.py and generated/chain_engine.rs) folds four witnessed
+# (pn, ocel) entries with h_0 = 32 zero bytes and
+# h_{i+1} = BLAKE3(h_i || pn_be || ocel_be || tick_be64) to the pinned
+# 32-byte head 05ea1aa0... . A fold chain with a 32-byte zero genesis and
+# per-step 32-byte digest is structurally a CAS MerkleCommit chain:
+# genesis + child_of links of depth 4 whose tip root is the pinned head.
+# Both surfaces are therefore instances of ONE 32-byte chained-digest
+# discipline (chain DIGEST_LEN = 32; CAS digest-shape law
+# ^[0-9a-f]{64}$), and this pack admits the chain KAT head as a CAS
+# commit-chain witness. Pinned by IRI/literal (no owl:imports, house
+# style); gated fail-closed by gates/030_cas_chain_composition.rq;
+# projected into generated/cas_chain.rs.
+
+st:CasChainWitness a rdfs:Class ; rdfs:label "CasChainWitness" ;
+    rdfs:comment "The chain pack's shared-head KAT head admitted as a CAS commit-chain witness: a 32-byte chained-digest head over a zero genesis, valid under MerkleCommit::genesis/child_of/depth law." .
+
+st:KatEntry a rdfs:Class ; rdfs:label "KatEntry" ;
+    rdfs:comment "One witnessed (pn, ocel) fold entry, mirrored by literal from strata-chain-pack witness.ttl sw:kat-entry-*." .
+
+st:chainKatHead a rdf:Property ; rdfs:label "chain KAT head" ;
+    rdfs:comment "Pinned cross-repo KAT head: 64-char lowercase hex (32 bytes), mirrored from strata-chain-pack sw:sharedKatHead. Must equal the recomputed BLAKE3 fold of the witnessed entries." ;
+    rdfs:domain st:CasChainWitness ; rdfs:range xsd:string .
+
+st:chainKatDepth a rdf:Property ; rdfs:label "chain KAT depth" ;
+    rdfs:comment "Commit-chain depth of the KAT head: exactly the number of witnessed fold entries (4); asserted by MerkleCommit::depth law in the generated court." ;
+    rdfs:domain st:CasChainWitness ; rdfs:range xsd:integer .
+
+st:chainDigestLen a rdf:Property ; rdfs:label "chain digest length" ;
+    rdfs:comment "Shared digest length in bytes: 32, equal to the chain pack's DIGEST_LEN and to the CAS 64-hex digest-shape law." ;
+    rdfs:domain st:CasChainWitness ; rdfs:range xsd:integer .
+
+st:katPn a rdf:Property ; rdfs:label "KAT pn" ;
+    rdfs:comment "pn word of one fold entry (0x-prefixed hex literal)." ;
+    rdfs:domain st:KatEntry ; rdfs:range xsd:string .
+
+st:katOcel a rdf:Property ; rdfs:label "KAT ocel" ;
+    rdfs:comment "ocel word of one fold entry (0x-prefixed hex literal)." ;
+    rdfs:domain st:KatEntry ; rdfs:range xsd:string .
+
+st:CHAIN_KAT_HEAD a st:CasChainWitness ;
+    rdfs:label "CHAIN_KAT_HEAD" ;
+    st:chainKatHead "05ea1aa096f45968aacb2c996d2b541e4b9fdef24f006e0204e1fa88d33f68a5" ;
+    st:chainKatDepth "4"^^xsd:integer ;
+    st:chainDigestLen "32"^^xsd:integer ;
+    rdfs:comment "The strata-chain-pack shared-head KAT head, admitted by this pack as a valid CAS commit-chain head (genesis = 32 zero bytes, depth 4)." .
+
+st:kat-entry-1 a st:KatEntry ;
+    st:katPn "0x0001000000000001" ; st:katOcel "0x0A00000000000001" .
+st:kat-entry-2 a st:KatEntry ;
+    st:katPn "0x0002000000000002" ; st:katOcel "0x0B00000000000002" .
+st:kat-entry-3 a st:KatEntry ;
+    st:katPn "0x0003000000000003" ; st:katOcel "0x0C00000000000003" .
+st:kat-entry-4 a st:KatEntry ;
+    st:katPn "0x0004000000000004" ; st:katOcel "0x0D00000000000004" .

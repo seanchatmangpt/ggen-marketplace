@@ -1,5 +1,9 @@
 # Reference: graphlaw rust, wasm, beam/elixir pipeline
 
+> [!WARNING]
+> `wasi-json-abi-pack` is **DEPRECATED** (lifecycle state recorded in `lifecycle.toml`). Its capabilities are consolidated into [`packs/rust-wasi-wasmex-pack`](../../packs/rust-wasi-wasmex-pack/) — migrate generator wiring there.
+
+
 The marketplace represents `~/graphlaw` (release v26.9.29, pinned at
 `0bb0df2a93293af5447bbe22f2a38eb645204f4c`) through four packs, one per hop of the
 rust > wasm > beam/elixir path. Each pack projects consequences from RDF; none executes graphlaw
@@ -73,3 +77,8 @@ exact-SHA run of the wasm module is evidenced here, and no BEAM consumer receipt
 - [How to represent a Rust ABI crate](../how-to/represent-a-rust-abi-crate.md)
 - [GraphLaw Ash capability pack](graphlaw-ash-capability-pack.md)
 - [QRI host profile](qri-host-profile.md)
+
+External sibling (`../graphlaw`, separate repo):
+
+- ABI reference: `~/graphlaw/docs/abi-reference.md`
+- Artifact pins: `~/graphlaw/registry/ARTIFACTS.sha256`

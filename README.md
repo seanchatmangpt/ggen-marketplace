@@ -6,7 +6,15 @@ A pack is not merely a template directory. Its manifest establishes identity, RD
 
 ## Consolidation work
 
-The marketplace's own release version is `v26.9.30` (`marketplace.toml`). PR #438 introduced the v26.9.12-era 80/20 capability topology (point-in-time): existing packs remained in place while the repository measured coverage and mapped the legacy catalog to the smaller canonical set. Issue #439 tracks the inventory and classification work required before any legacy pack is retired. `marketplace.active.toml`'s `[active]` set is that frozen v26.9.12 candidate, not the current corpus (284 packs as of 2026-10-01).
+As of 2026-11-07 the corpus is 352 packs (`ls -d packs/*/ | wc -l`). The most recent tagged
+release is `v26.10.8-3`; the working head is documented in `CHANGELOG.md` (do not read a
+release version from this README). PR #438 introduced the v26.9.12-era 80/20 capability
+topology (point-in-time): existing packs remained in place while the repository measured
+coverage and mapped the legacy catalog to the smaller canonical set. Issue #439 tracks the
+inventory and classification work required before any legacy pack is retired.
+`marketplace.active.toml`'s `[active]` set is a 21-pack qualification CANDIDATE set
+(version `26.10.7`), distinct from the full 352-pack corpus.
+
 
 The consolidation rule is `PackDirectory != PublicCapability`: versions, experiments, implementations, and compositions should normally be represented inside a durable capability family instead of creating a new top-level capability for every generation.
 
@@ -49,6 +57,90 @@ The marketplace preserves legitimate pack diversity instead of forcing every pac
 Every admitted profile still requires `pack.toml`, a SemVer identity, a non-empty description, and at least one Turtle source at the pack root or under `ontology/`. A profile describes packaging shape, not maturity or standing.
 
 The permanent catalog is the set of admitted manifests under `packs/`. `scripts/marketplace.py catalog` is a deterministic projection; this repository deliberately does not maintain a second hand-edited catalog.
+
+## Pack capabilities
+
+Every pack declares its capability surface in a `[capabilities]` table in `pack.toml`. Measured: `grep -L '\[capabilities\]' packs/*/pack.toml | wc -l` = 1 over 352 directories
+as of 2026-11-07 (`packs/kafka-wire-pack/pack.toml`, qualification in progress).
+
+```toml
+[capabilities]
+types    = []                                                  # optional capability-type names
+provides = ["urn:ggen:pack:strata-protocol-pack",
+            "urn:strata:protocol:clap-pdu-v1"]                 # capability URNs
+requires = ["urn:ggen:pack:standing-ladder-pack"]              # capability URNs depended on
+```
+
+Shape and semantics (engine-mirrored, `ggen-marketplace` `packs_registry::types::PackCapabilitiesFile`):
+
+- `provides`/`requires`/`types` deserialize into `BTreeSet<String>` — sorted, deduped; a duplicate URN collapses silently.
+- Unknown keys are refused (`deny_unknown_fields`): a typo'd key (`provide = [...]`) is a parse error, never a silent drop.
+- Self-IRI invariant (corpus court, `tests/capability_corpus_test.rs`): every pack's `provides` must contain `urn:ggen:pack:<pack-id>` exactly; no other pack may provide that URN. A pack may additionally provide domain URNs outside the `urn:ggen:pack:` namespace (e.g. `strata-protocol-pack`'s `urn:strata:protocol:*`); those are kept globally unique too but are not self-IRIs.
+
+Inspect a pack's surface:
+
+```console
+$ ggen pack capabilities strata-protocol-pack
+{
+  "name": "strata-protocol-pack",
+  "provides": [
+    "urn:ggen:pack:strata-protocol-pack",
+    "urn:strata:protocol:clap-pdu-v1",
+    "urn:strata:protocol:refusal-receipt"
+  ],
+  ...
+}
+```
+
+Compose a set into a deterministic plan (`--packs` accumulates across repeated flags):
+
+```console
+$ ggen pack compose --packs a2a-durability-pack --packs a2a-conformance-pack \
+    --packs standing-ladder-pack
+{
+  "order": ["a2a-conformance-pack", "a2a-durability-pack", "standing-ladder-pack"],
+  "pack_ids": [...],
+  "provides": { "urn:ggen:pack:a2a-conformance-pack": ["a2a-conformance-pack"], ... },
+  "self_satisfied": []
+}
+```
+
+Requirement binding is two-tier: a required URN binds if some pack in the set has that pack id (dependency closure) **or** some pack declares it in `provides` (urn declaration). Binding through a pack's own `provides` is legitimate union self-satisfaction and is reported in the plan's `self_satisfied`.
+
+Capability (`capabilities.requires`) edges are **order-only**: they contribute to topological order and never refuse. An edge that would close a cycle is dropped deterministically before the sort (a 2-cycle drops both edges); the kept set is provably acyclic. The example above composes fine even though `a2a-durability-pack` and `a2a-conformance-pack` require each other.
+
+Only the `dependencies` manifest edges carry refusal power. The composer has exactly four refusal classes (typed, non-panicking, non-zero exit on stderr):
+
+1. `DuplicateCapability` — two packs in the set provide the same URN;
+2. `UnboundRequirement` — a required pack id/URN bound by neither tier (`ggen pack compose --packs affidavit-pack` → `composition refused: unbound requirement: pack 'affidavit-pack' requires provider pack 'urn:ggen:pack:praxis-core-pack', which is not in the composed set`);
+3. `DuplicateArtifactPath` — two packs declare the same template output path;
+4. `CyclicDependencies` — a cycle in manifest `dependencies` (distinct from capability edges above).
+
+## Commerce plane
+
+The marketplace also carries a monetization plane alongside the qualification plane:
+
+- `monetization.toml` — root registry of monetizable solutions, admitted by `scripts/admit-config.sh` and checked by `scripts/marketplace.py validate`;
+- `scripts/profile_intake.py` — manufactures a consumer scaffold under `solutions/<slug>/` from an admitted profile;
+- `scripts/deploy_aaif_solution.py` — pay-before-manufacture deployer: renders `kind`/`gke` plan bytes and emits a paid-delivery receipt chain;
+- entitlement seam with `backend = sim|real`.
+
+Standing is per rail: the `sim` backend is `PARTIAL_ALIVE` for its own bounded boundary; the `real` GCP backend is `BLOCKED: vendor onboarding`. Receipts bind to the exact deployed subject; validation and receipts do not confer DO authority.
+
+## Solution quickstart
+
+Run the full commerce loop in one command, with no cluster required:
+
+```bash
+python3 scripts/run_solution_quickstart.py
+```
+
+This drives a real `sim` subprocess, seeds an entitlement, deploys a capsule,
+and verifies the paid-delivery receipt chain — proving pay-before-manufacture,
+real `ggen sync` manufacture, gate enforcement, and receipt-chained settlement.
+`--profile enterprise|team` selects the solution profile; a failed gate or
+unknown entitlement fails closed with a typed `REFUSED:*` and a nonzero exit.
+`--keep` retains the temporary capsule directory for inspection.
 
 ## Level 5
 

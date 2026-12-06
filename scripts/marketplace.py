@@ -24,6 +24,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover
 
 from marketplace_scope import select_packs
 import marketplace_lifecycle
+import marketplace_monetization
 import marketplace_tiers
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,6 +74,21 @@ PACK_CLASSES: dict[str, str] = {
     "industry-closure-ledger-pack": "KernelPack",
     "enterprise-operating-model-pack": "CapabilityPack",
     "industry-closure-retail-lending-profile-pack": "ProfilePack",
+    "strata-cas-pack": "CapabilityPack",
+    "strata-pn64-pack": "CapabilityPack",
+    "strata-protocol-pack": "KernelPack",
+    "strata-signer-pack": "CapabilityPack",
+    "strata-stratus-pack": "CapabilityPack",
+    "strata-temprun-pack": "CapabilityPack",
+    "strata-valve-pack": "CapabilityPack",
+    # v26.11.17 source-repo intake (fnox/arcus/smalt/ash_pplan/ash_a2a)
+    "fnox-gcp-broker-pack": "ProfilePack",
+    "fnox-boundary-payload-pack": "CapabilityPack",
+    "arcus-pack": "CapabilityPack",
+    "gcp-dialect-pack": "CapabilityPack",
+    "smalt-k8s-pack": "ProfilePack",
+    "ash-pplan-core-pack": "KernelPack",
+    "sa2a-umbrella-pack": "UmbrellaPack",
 }
 # The real ggen loader deserializes [pack] with deny-unknown-fields; anything else is
 # refused at pack-load time, so refuse it here first (see CLAUDE.md, "Pack profiles").
@@ -269,7 +285,12 @@ def inspect_marketplace() -> tuple[list[Pack], list[str]]:
         if path.is_symlink():
             issues.append(refusal("PACK_SYMLINK", path.relative_to(ROOT).as_posix()))
 
-    directories = sorted((path for path in PACKS.iterdir() if path.is_dir()), key=lambda path: path.name)
+    # Dot-dirs under packs/ are runtime cache (e.g. .clap-noun-verb, generated
+    # by the CLI at validate time), not packs; skip them.
+    directories = sorted(
+        (path for path in PACKS.iterdir() if path.is_dir() and not path.name.startswith(".")),
+        key=lambda path: path.name,
+    )
     if not directories:
         issues.append(refusal("EMPTY_MARKETPLACE", "packs"))
 
@@ -374,6 +395,9 @@ def inspect_marketplace() -> tuple[list[Pack], list[str]]:
     registry, registry_problems = marketplace_lifecycle.load(PACKS.parent)
     issues.extend(refusal(*problem.split(":", 1)) for problem in registry_problems)
     issues.extend(marketplace_lifecycle.entry_issues(registry, manifests, PACKS.parent, refusal))
+    monetization, monetization_problems = marketplace_monetization.load(PACKS.parent)
+    issues.extend(monetization_problems)
+    issues.extend(marketplace_monetization.entry_issues(monetization, refuse=refusal))
 
     for relative in REQUIRED_DOCS:
         path = ROOT / relative
@@ -498,7 +522,7 @@ def version() -> int:
 
 
 def git(*args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
+    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False, timeout=300)
     if result.returncode != 0:
         raise SystemExit(refusal("GIT_FAILED", f"git {' '.join(args)}: {result.stderr.strip()}"))
     return result.stdout
@@ -520,7 +544,7 @@ def diff_since(base_tag: str) -> dict[str, list[str]]:
         return {line.split("\t", 1)[1].removeprefix("packs/"): line.split()[2] for line in out.splitlines() if " tree " in line}
 
     def pack_version(ref: str, name: str) -> str | None:
-        show = subprocess.run(["git", "show", f"{ref}:packs/{name}/pack.toml"], cwd=ROOT, capture_output=True, text=True, check=False)
+        show = subprocess.run(["git", "show", f"{ref}:packs/{name}/pack.toml"], cwd=ROOT, capture_output=True, text=True, check=False, timeout=300)
         if show.returncode != 0:
             return None
         try:

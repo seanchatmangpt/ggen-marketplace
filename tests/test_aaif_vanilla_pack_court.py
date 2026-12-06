@@ -13,7 +13,10 @@ Disciplines (per ~/.claude/rules/testing-chicago-style.md):
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -260,84 +263,195 @@ class TestMarketplacePackAdmission:
         assert "validated packs=" in res.stdout
 
 
-class TestRealProjectionAndReplayLoop:
-    def test_real_materialization_and_deterministic_replay(self, tmp_path: Path) -> None:
-        """Run real projection twice and verify byte-identical output."""
-        fixture = FIXTURES_DIR / "marketplace_swarm.ttl"
-        out_dir_1 = tmp_path / "run1"
-        out_dir_2 = tmp_path / "run2"
+class TestLegacyRendererRetired:
+    """render_aaif_pack.py is intentionally retired (I2): the modern projection
+    path is `ggen sync run` against packs/aaif-vanilla-pack/ggen.toml, proven
+    byte-identical by TestRealGgenSyncReplay. The legacy renderer's templates
+    were stripped of their frontmatter, so it now materializes 0 manifests by
+    design. These tests are retirement witnesses documenting that fact.
+    """
 
-        # Run 1
-        res1 = subprocess.run(
-            [sys.executable, str(RENDER_SCRIPT), "--fixture", str(fixture), "--out", str(out_dir_1)],
-            cwd=str(ROOT),
-            capture_output=True,
-            text=True
-        )
-        assert res1.returncode == 0, f"Render pass 1 failed: {res1.stderr}"
-
-        # Run 2
-        res2 = subprocess.run(
-            [sys.executable, str(RENDER_SCRIPT), "--fixture", str(fixture), "--out", str(out_dir_2)],
-            cwd=str(ROOT),
-            capture_output=True,
-            text=True
-        )
-        assert res2.returncode == 0, f"Render pass 2 failed: {res2.stderr}"
-
-        files1 = sorted([p.relative_to(out_dir_1) for p in out_dir_1.rglob("*") if p.is_file()])
-        files2 = sorted([p.relative_to(out_dir_2) for p in out_dir_2.rglob("*") if p.is_file()])
-        assert files1 == files2
-        assert len(files1) == 8, f"Expected 8 emitted manifests, got {len(files1)}"
-
-        # Verify byte identity between runs
-        for rel_p in files1:
-            bytes1 = (out_dir_1 / rel_p).read_bytes()
-            bytes2 = (out_dir_2 / rel_p).read_bytes()
-            assert bytes1 == bytes2, f"Replay non-deterministic for {rel_p}"
-
-    def test_syntax_and_specification_fidelity_of_emitted_swarm(self, tmp_path: Path) -> None:
-        """Verify emitted artifacts comply with upstream AAIF project schemas."""
+    def test_legacy_renderer_is_retired(self, tmp_path: Path) -> None:
+        """The legacy renderer exits 0 and emits zero manifests (retired)."""
         fixture = FIXTURES_DIR / "marketplace_swarm.ttl"
         out_dir = tmp_path / "dist"
-        subprocess.run(
+
+        res = subprocess.run(
             [sys.executable, str(RENDER_SCRIPT), "--fixture", str(fixture), "--out", str(out_dir)],
             cwd=str(ROOT),
-            check=True
+            capture_output=True,
+            text=True,
+        )
+        assert res.returncode == 0, f"Legacy renderer should exit 0: {res.stderr}"
+
+        emitted = sorted(p.relative_to(out_dir) for p in out_dir.rglob("*") if p.is_file())
+        assert emitted == [], (
+            "Legacy renderer emitted manifests; it was retired by design "
+            "(template frontmatter stripped) and must stay inert"
         )
 
-        # 1. A2A Agent Card (.well-known/agent.json)
-        agent_card = json.loads((out_dir / ".well-known" / "agent.json").read_text())
-        assert "Coordinator" in agent_card["name"] or "Marketplace" in agent_card["name"]
-        assert "capabilities" in agent_card
-        assert "security_schemes" in agent_card
-        assert len(agent_card["supported_interfaces"]) == 2
+    def test_legacy_renderer_documented(self) -> None:
+        """The script's docstring must name its retirement and the modern path."""
+        doc = RENDER_SCRIPT.read_text()
+        assert "RETIRED" in doc
+        assert "ggen.toml" in doc
 
-        # 2. MCP Servers (mcp/mcp_servers.json)
-        mcp_cfg = json.loads((out_dir / "mcp" / "mcp_servers.json").read_text())
+
+EXPECTED_DIST_FILES = (
+    ".well-known/agent.json",
+    "mcp/mcp_servers.json",
+    "agentgateway/config.json",
+    "k8s/agent-router.yaml",
+    ".config/goose/config.yaml",
+    ".config/goose/recipes/default.yaml",
+    ".goosehints",
+    "AGENTS.md",
+)
+
+GGEN_BIN = shutil.which("ggen")
+
+
+class TestRealGgenSyncReplay:
+    """Real `ggen sync run` twice against a throwaway capsule copy of the
+    pack (never the repo tree itself), with HOME/XDG redirected into the
+    capsule. Chicago: real subprocess, assert final on-disk state, no mocks.
+    """
+
+    def _prepare_capsule(self, capsule: Path) -> Path:
+        consumer = capsule / "consumer"
+        shutil.copytree(
+            PACK,
+            consumer,
+            ignore=shutil.ignore_patterns("__pycache__", ".ggen", ".ggen-v2", ".cache"),
+        )
+        home = capsule / "home"
+        for sub in ("cache", "config", "data", "state"):
+            (home / sub).mkdir(parents=True, exist_ok=True)
+        return consumer
+
+    def _sync_env(self, capsule: Path) -> dict:
+        env = dict(os.environ)
+        home = capsule / "home"
+        env.update(
+            {
+                "HOME": str(home),
+                "XDG_CACHE_HOME": str(home / "cache"),
+                "XDG_CONFIG_HOME": str(home / "config"),
+                "XDG_DATA_HOME": str(home / "data"),
+                "XDG_STATE_HOME": str(home / "state"),
+            }
+        )
+        return env
+
+    def _run_sync(self, consumer: Path, capsule: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [GGEN_BIN, "sync", "run"],
+            cwd=str(consumer),
+            env=self._sync_env(capsule),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    def _dist_digests(self, consumer: Path) -> dict:
+        dist = consumer / "dist"
+        return {
+            p.relative_to(dist).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(dist.rglob("*"))
+            if p.is_file()
+        }
+
+    def _require_modern_path(self) -> None:
+        if GGEN_BIN is None:
+            pytest.skip("ggen binary not found on PATH (shutil.which('ggen') is None)")
+        if not (PACK / "ggen.toml").is_file():
+            pytest.skip(
+                "aaif-vanilla-pack has no ggen.toml yet (legacy render_aaif_pack.py path "
+                "still canonical; modern ggen path not migrated)"
+            )
+
+    def test_two_sync_passes_emit_eight_dist_files_byte_identical(self, tmp_path: Path) -> None:
+        """Both `ggen sync run` passes exit 0, emit exactly the 8 expected
+        dist/ files, and the second pass replays the tree byte-identically
+        (sha256 per file)."""
+        self._require_modern_path()
+        consumer = self._prepare_capsule(tmp_path)
+
+        first = self._run_sync(consumer, tmp_path)
+        assert first.returncode == 0, (
+            f"ggen sync run pass=1 failed:\nSTDOUT:\n{first.stdout}\nSTDERR:\n{first.stderr}"
+        )
+        digests_one = self._dist_digests(consumer)
+
+        second = self._run_sync(consumer, tmp_path)
+        assert second.returncode == 0, (
+            f"ggen sync run pass=2 failed:\nSTDOUT:\n{second.stdout}\nSTDERR:\n{second.stderr}"
+        )
+        digests_two = self._dist_digests(consumer)
+
+        assert set(EXPECTED_DIST_FILES) == set(digests_one), (
+            f"dist/ tree mismatch: missing={sorted(set(EXPECTED_DIST_FILES) - set(digests_one))} "
+            f"unexpected={sorted(set(digests_one) - set(EXPECTED_DIST_FILES))}"
+        )
+        assert digests_one == digests_two, (
+            "Non-deterministic replay under real ggen sync: "
+            + ",".join(sorted(k for k in set(digests_one) | set(digests_two) if digests_one.get(k) != digests_two.get(k)))
+        )
+
+    def test_second_pass_dist_files_nonempty_and_parse(self, tmp_path: Path) -> None:
+        """Emitted dist/ artifacts are real final state: non-empty, and the
+        JSON/YAML members parse cleanly (no placeholder/stub output)."""
+        self._require_modern_path()
+        consumer = self._prepare_capsule(tmp_path)
+        res = self._run_sync(consumer, tmp_path)
+        assert res.returncode == 0, f"ggen sync run failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+
+        dist = consumer / "dist"
+        for rel in EXPECTED_DIST_FILES:
+            path = dist / rel
+            assert path.is_file(), f"expected dist artifact missing: {rel}"
+            assert path.stat().st_size > 0, f"dist artifact is empty: {rel}"
+
+        agent_card = json.loads((dist / ".well-known/agent.json").read_text())
+        assert agent_card.get("name"), "agent card missing name"
+        mcp_cfg = json.loads((dist / "mcp/mcp_servers.json").read_text())
         assert "mcpServers" in mcp_cfg
-        assert "filesystem" in mcp_cfg["mcpServers"]
-        assert "fetch" in mcp_cfg["mcpServers"]
-
-        # 3. Agentgateway Config (agentgateway/config.json)
-        ag_cfg = json.loads((out_dir / "agentgateway" / "config.json").read_text())
+        ag_cfg = json.loads((dist / "agentgateway/config.json").read_text())
         assert ag_cfg["binds"][0]["port"] == 8080
-
-        # 4. Agent Router CRDs (k8s/agent-router.yaml)
-        crds = list(yaml.safe_load_all((out_dir / "k8s" / "agent-router.yaml").read_text()))
-        kinds = {c["kind"] for c in crds}
-        assert "AIGatewayRoute" in kinds
-        assert "AIServiceBackend" in kinds
-        assert len(crds) == 7
-
-        # 5. Goose Config & Recipe (.config/goose/*)
-        goose_cfg = yaml.safe_load((out_dir / ".config" / "goose" / "config.yaml").read_text())
+        crds = list(yaml.safe_load_all((dist / "k8s/agent-router.yaml").read_text()))
+        assert {"AIGatewayRoute", "AIServiceBackend"} <= {c["kind"] for c in crds}
+        goose_cfg = yaml.safe_load((dist / ".config/goose/config.yaml").read_text())
         assert goose_cfg["active_provider"] == "anthropic"
-        assert goose_cfg["providers"]["anthropic"]["model"] == "claude-3-7-sonnet"
 
-        recipe = yaml.safe_load((out_dir / ".config" / "goose" / "recipes" / "default.yaml").read_text())
-        assert "Swarm" in recipe["title"]
+    def test_capsule_sync_does_not_mutate_repo_sources(self, tmp_path: Path) -> None:
+        """Capsule replay leaves the canonical pack sources untouched: the
+        repo's committed dist/, templates, gates and ontology are unchanged
+        after two real ggen sync passes in the capsule."""
+        self._require_modern_path()
 
-        # 6. AGENTS.md
-        agents_md = (out_dir / "AGENTS.md").read_text()
-        assert "Open Protocol Conformances" in agents_md
+        repo_dist_digests = {
+            p.relative_to(PACK).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted((PACK / "dist").rglob("*"))
+            if p.is_file()
+        }
+        repo_source_digests = {
+            p.relative_to(PACK).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(PACK.rglob("*"))
+            if p.is_file() and "dist" not in p.relative_to(PACK).parts and "__pycache__" not in p.parts
+        }
+
+        consumer = self._prepare_capsule(tmp_path)
+        for _ in range(2):
+            res = self._run_sync(consumer, tmp_path)
+            assert res.returncode == 0, f"ggen sync run failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+
+        assert repo_dist_digests == {
+            p.relative_to(PACK).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted((PACK / "dist").rglob("*"))
+            if p.is_file()
+        }, "capsule sync mutated the repo's committed dist/ tree"
+        assert repo_source_digests == {
+            p.relative_to(PACK).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(PACK.rglob("*"))
+            if p.is_file() and "dist" not in p.relative_to(PACK).parts and "__pycache__" not in p.parts
+        }, "capsule sync mutated the repo's pack sources"

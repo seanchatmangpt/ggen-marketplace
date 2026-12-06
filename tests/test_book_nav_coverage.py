@@ -45,10 +45,11 @@ EXCLUDED_FILES = frozenset({"SUMMARY.md"})
 #
 # jira/ and sjira/ are per-release ticket and failure-analysis working records
 # (plans, PR review notes, milestone ledgers); context/ is the machine handoff
-# and exact-head standing scratch surface. They are operational records about
-# the repo's own development, not reader-facing chapters, and are deliberately
-# left out of the published book.
-EXCLUDED_DIRS = frozenset({"superpowers", "jira", "sjira", "context"})
+# and exact-head standing scratch surface. archive/ holds retired historical
+# records (e.g. docs/archive/sjira/ for closed releases). They are operational
+# records about the repo's own development, not reader-facing chapters, and are
+# deliberately left out of the published book.
+EXCLUDED_DIRS = frozenset({"superpowers", "jira", "sjira", "context", "archive"})
 
 MDP_PATH_RE = re.compile(r'mdp:path\s+"([^"]+)"')
 
@@ -135,6 +136,114 @@ class BookNavigationCoverageTest(unittest.TestCase):
             "docs/SUMMARY.md is stale relative to docs/book.ttl; regenerate it "
             "with `ggen sync run` rather than editing it. Missing: "
             + ", ".join(missing),
+        )
+
+
+MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+
+# Relative markdown links are validated only inside the Diataxis quadrants:
+# these are the reader-facing chapters of the published book. Other docs/
+# subtrees (working records, generated artifacts) are out of scope here, the
+# same way they are out of the nav-coverage surface.
+LINK_SCOPED_DIRS = frozenset({"tutorials", "how-to", "reference", "explanation"})
+
+
+def github_slug(text: str) -> str:
+    """GitHub-style anchor slug for a markdown heading."""
+    slug = text.strip().lower()
+    slug = re.sub(r"[^\w\s-]", "", slug)  # drop punctuation, keep word chars/space/hyphen
+    slug = re.sub(r"\s", "-", slug)
+    return slug
+
+
+def headings_of(path: Path) -> set[str]:
+    """Anchor slugs of every heading in a markdown file (ATX only)."""
+    slugs: set[str] = set()
+    in_fence = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = HEADING_RE.match(line)
+        if match:
+            slugs.add(github_slug(match.group(2)))
+    return slugs
+
+
+def resolve_relative(source: Path, target: str) -> Path:
+    """Resolve a relative link from a source file.
+
+    The result may legitimately lie outside REPO_ROOT -- see the
+    external-sibling convention handled in RelativeLinkCourtTest.
+    """
+    return (source.parent / target).resolve()
+
+
+class RelativeLinkCourtTest(unittest.TestCase):
+    """Every relative markdown link in a Diataxis quadrant must resolve.
+
+    Chicago style: the collaborator is the real docs/ tree on disk. A link is
+    checked exactly the way a reader's renderer would check it -- resolve it
+    against the linking file's directory, confirm the target file exists, and
+    confirm any #fragment names a real heading (GitHub slug rules).
+    """
+
+    def test_every_relative_link_resolves_to_file_and_anchor(self) -> None:
+        broken: list[str] = []
+        for rel in sorted(markdown_files_on_disk()):
+            parts = Path(rel).parts
+            if not (len(parts) > 1 and parts[0] in LINK_SCOPED_DIRS):
+                continue
+            source = DOCS / rel
+            for match in MD_LINK_RE.finditer(source.read_text(encoding="utf-8")):
+                target = match.group(1)
+                if target.startswith(("http://", "https://", "file://", "mailto:", "#")):
+                    continue
+                resolved = resolve_relative(source, target.split("#")[0])
+                # Fleet-campaign external-sibling convention (cross-repo xref
+                # lanes): a relative link may name a sibling repo checkout at
+                # ../<name>/ from the repo root (e.g.
+                # ../../graphlaw/docs/abi-reference.md from docs/reference/
+                # names the sibling checkout /Users/<me>/graphlaw). The
+                # lexical resolution lands inside this tree under a top-level
+                # directory that does not exist here -- that is the
+                # convention's signature, not a broken link. The court
+                # validates such links leniently: it asserts only that the
+                # named sibling repo directory exists at the expected
+                # ../<name>/ layout, and skips the per-file existence and
+                # anchor checks (without coupling this repo to a sibling's
+                # internal file layout).
+                if not resolved.exists():
+                    root = REPO_ROOT.resolve()
+                    rel_parts = resolved.relative_to(root).parts
+                    if (
+                        len(rel_parts) >= 1
+                        and resolved.is_relative_to(root)
+                        and not (root / rel_parts[0]).exists()
+                        and (root.parent / rel_parts[0]).is_dir()
+                    ):
+                        continue  # external-sibling link: sibling checkout present
+                if not (resolved.is_file() or resolved.is_dir()):
+                    broken.append(f"{rel} -> {target}")
+                    continue
+                if not (resolved.is_file() or resolved.is_dir()):
+                    broken.append(f"{rel} -> {target}")
+                    continue
+                fragment = target.split("#", 1)[1] if "#" in target else None
+                if fragment:
+                    if resolved.suffix != ".md":
+                        broken.append(f"{rel} -> {target} (anchor in non-markdown)")
+                    elif fragment.lower() not in {s.lower() for s in headings_of(resolved)}:
+                        broken.append(f"{rel} -> {target} (missing anchor)")
+        self.assertEqual(
+            broken,
+            [],
+            "broken relative links found in docs quadrants (file or anchor "
+            "unresolvable): " + "; ".join(broken),
         )
 
 

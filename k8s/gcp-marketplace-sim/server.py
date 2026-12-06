@@ -41,8 +41,29 @@ KEY_ID = hashlib.sha1(CERT.public_bytes(serialization.Encoding.DER)).hexdigest()
 
 ACCOUNTS = {}
 ENTITLEMENTS = {}
+# AE2 finding 6 fix: consumerId -> entitlementId correlation for :report gating.
+# Minimal-fidelity seeding: the aaif-swarm mesh (k8s/aaif-swarm/aaif-swarm-mesh.yaml)
+# hardcodes consumerId "project:demo-client-gcp" in its :report calls and never
+# runs the procurement approve flow, so we pre-seed one active demo entitlement
+# and map that consumerId to it. This mirrors the state the approve handler
+# below would create (ENTITLEMENT_ACTIVE + consumer binding) without changing
+# the mesh's wire behavior. Any other consumerId must either be
+# "entitlement:<id>" pointing at an ENTITLEMENT_ACTIVE record, or appear here.
+CONSUMER_ENTITLEMENTS = {"project:demo-client-gcp": "demo-ent-001"}
+ENTITLEMENTS["demo-ent-001"] = {
+    "name": "providers/demo-provider/entitlements/demo-ent-001",
+    "account": "providers/demo-provider/accounts/acc-001",
+    "plan": "enterprise-unlimited",
+    "state": "ENTITLEMENT_ACTIVE",
+    "usageReportingId": "usage-demo-ent-001",
+    "consumerId": "project:demo-client-gcp",
+    "createTime": "2026-10-05T00:00:00Z",
+    "updateTime": "2026-10-05T00:00:00Z"
+}
 USAGE_REPORTS = []
 QUOTA_BUCKETS = {"default": 10000}  # 10,000 units
+
+DISCOVERY_DIR = os.environ.get("AAIF_SIM_DISCOVERY_DIR", "/app")
 PRICING_PER_METRIC_UNIT = 0.05
 
 def b64url_encode(data: bytes) -> str:
@@ -74,10 +95,10 @@ class ProductionGradeGCPHandler(BaseHTTPRequestHandler):
 
         # 2. Dynamic Discovery Documents
         elif 'cloudcommerceprocurement' in parsed.path and '$discovery/rest' in parsed.path:
-            with open('/app/procurement_discovery.json') as f:
+            with open(os.path.join(DISCOVERY_DIR, 'procurement_discovery.json')) as f:
                 return self._send_json(200, json.load(f))
         elif 'servicecontrol' in parsed.path and '$discovery/rest' in parsed.path:
-            with open('/app/servicecontrol_discovery.json') as f:
+            with open(os.path.join(DISCOVERY_DIR, 'servicecontrol_discovery.json')) as f:
                 return self._send_json(200, json.load(f))
 
         elif parsed.path == '/healthz':
@@ -122,6 +143,15 @@ class ProductionGradeGCPHandler(BaseHTTPRequestHandler):
                 "token_type": "Bearer"
             })
 
+        # Test-support admin: refill the shared quota bucket. Conference
+        # modules share one sim process (CG11 deferred teardown), so a module
+        # that drains the bucket (metering court) must leave it refilled for
+        # the next module; this endpoint is how it hands the bucket back.
+        elif parsed.path == '/v1/admin/quotaReset':
+            QUOTA_BUCKETS["default"] = 10000
+            return self._send_json(200, {
+                "status": "RESET", "remainingQuota": QUOTA_BUCKETS["default"]})
+
         # Signup / Account Approval
         elif '/accounts/' in parsed.path and parsed.path.endswith(':approve'):
             parts = parsed.path.split('/')
@@ -138,9 +168,13 @@ class ProductionGradeGCPHandler(BaseHTTPRequestHandler):
         elif '/entitlements/' in parsed.path and parsed.path.endswith(':approve'):
             parts = parsed.path.split('/')
             ent_id = parts[parts.index('entitlements') + 1].split(':')[0]
+            # Account approvals live on a separate endpoint; this branch never
+            # has an account id in scope, so use the default subject (the
+            # account reference travels in the body and in the record below).
+            acc_id = "default"
             jwt_token = create_google_jwt({
-                "iss": "https://www.googleapis.com/robot/v1/metadata/x509/cloud-commerce-partner@system.gserviceaccount.com",
-                "sub": f"account-{acc_id if 'acc_id' in locals() else 'default'}",
+                "iss": f"http://{self.headers.get('Host', 'localhost')}/robot/v1/metadata/x509/cloud-commerce-partner@system.gserviceaccount.com",
+                "sub": f"account-{acc_id}",
                 "aud": "demo-provider",
                 "entitlement_id": ent_id,
                 "exp": int(time.time()) + 86400
@@ -157,6 +191,12 @@ class ProductionGradeGCPHandler(BaseHTTPRequestHandler):
                 "updateTime": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             }
             ENTITLEMENTS[ent_id] = ent_record
+            # Bind the account reference as a resolvable consumerId so
+            # :report can correlate it (entitlement:<id> always resolves
+            # directly; this adds the project-style form when provided).
+            consumer_ref = data.get("consumerId")
+            if consumer_ref and consumer_ref not in CONSUMER_ENTITLEMENTS:
+                CONSUMER_ENTITLEMENTS[consumer_ref] = ent_id
 
             # Emit wrapped Pub/Sub push notification envelope
             pubsub_message = {
@@ -210,14 +250,41 @@ class ProductionGradeGCPHandler(BaseHTTPRequestHandler):
         elif ':report' in parsed.path:
             operations = data.get("operations", [])
             admitted_ops = []
+            report_errors = []
             for op in operations:
                 op_id = op.get("operationId")
                 consumer_id = op.get("consumerId")
+
+                # AE2 finding 6: entitlement correlation gate. Usage only
+                # counts (revenue + report record) when the consumerId
+                # resolves to an ENTITLEMENT_ACTIVE record.
+                ent = None
+                if isinstance(consumer_id, str) and consumer_id.startswith("entitlement:"):
+                    ent = ENTITLEMENTS.get(consumer_id.split(":", 1)[1])
+                else:
+                    ent_id = CONSUMER_ENTITLEMENTS.get(consumer_id)
+                    if ent_id:
+                        ent = ENTITLEMENTS.get(ent_id)
+                if not ent or ent.get("state") != "ENTITLEMENT_ACTIVE":
+                    return self._send_json(403, {
+                        "error": {"code": 403, "message": "ENTITLEMENT_REQUIRED"}
+                    })
+
                 units = 0
                 for mvs in op.get("metricValueSets", []):
                     for mv in mvs.get("metricValues", []):
                         units += mv.get("int64Value", 1)
-                
+
+                # Correlate with :allocateQuota semantics: each reported
+                # unit consumes quota from the same shared bucket.
+                if QUOTA_BUCKETS.get("default", 0) < units:
+                    report_errors.append({
+                        "code": "RESOURCE_EXHAUSTED",
+                        "detail": f"Insufficient quota for operation {op_id}"
+                    })
+                    continue
+                QUOTA_BUCKETS["default"] -= units
+
                 record = {
                     "operationId": op_id,
                     "consumerId": consumer_id,
@@ -230,7 +297,7 @@ class ProductionGradeGCPHandler(BaseHTTPRequestHandler):
 
             return self._send_json(200, {
                 "serviceConfigId": "2026-10-04r1",
-                "reportErrors": [],
+                "reportErrors": report_errors,
                 "serviceRolloutId": "rollout-aaif-001",
                 "admittedCount": len(admitted_ops)
             })
@@ -238,6 +305,7 @@ class ProductionGradeGCPHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"error": {"code": 404, "message": f"Path not found: {parsed.path}"}})
 
 if __name__ == '__main__':
-    server = HTTPServer(('0.0.0.0', 8443), ProductionGradeGCPHandler)
-    print("Wire-Indistinguishable GCP Marketplace Server running on :8443")
+    PORT = int(os.environ.get("AAIF_SIM_PORT", "8443"))
+    server = HTTPServer(('0.0.0.0', PORT), ProductionGradeGCPHandler)
+    print("Wire-Indistinguishable GCP Marketplace Server running on :%d" % PORT)
     server.serve_forever()
