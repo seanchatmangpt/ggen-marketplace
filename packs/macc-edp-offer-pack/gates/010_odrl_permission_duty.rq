@@ -1,0 +1,30 @@
+# MESSAGE: every meo:PrivateOffer must be an odrl:Offer with at least one odrl:permission and every
+# permission must carry an odrl:duty. The COUNT sub-select fires on an empty offer family
+# (anti-vacuity). Any row is a refusal.
+PREFIX meo:  <https://fmam.dev/ns/macc-edp-offer#>
+PREFIX odrl: <http://www.w3.org/ns/odrl/2/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?o) AS ?n) WHERE { ?o a meo:PrivateOffer } }
+    FILTER(?n < 1)
+    BIND("PRIVATE_OFFER_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o a odrl:Offer }
+    BIND("NOT_ODRL_OFFER" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o odrl:permission ?p }
+    BIND("ODRL_PERMISSION_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; odrl:permission ?p .
+    FILTER NOT EXISTS { ?p odrl:duty ?d }
+    BIND("ODRL_DUTY_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

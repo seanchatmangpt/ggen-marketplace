@@ -1,0 +1,47 @@
+---
+to: "docs/PROCUREMENT_FAQ.md"
+force: true
+sparql:
+  questions: |
+    PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    PREFIX schema: <https://schema.org/>
+    SELECT ?qid ?cat ?qname
+    WHERE {
+      ?q a schema:Question ; dcterms:identifier ?qid ; dcterms:subject ?c ; schema:name ?qname .
+      ?c skos:notation ?cat .
+    }
+    ORDER BY ASC(?qid)
+  answers: |
+    PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    PREFIX schema: <https://schema.org/>
+    SELECT ?qid ?aid ?source ?claim ?label
+    WHERE {
+      ?q a schema:Question ; dcterms:identifier ?qid ; schema:acceptedAnswer ?a .
+      ?a a schema:Answer ; dcterms:identifier ?aid ; dcterms:source ?source ; schema:about ?claim .
+      ?claim dcterms:source ?source ; skos:prefLabel ?label .
+      FILTER(isIRI(?source) && isIRI(?claim))
+      FILTER(STRSTARTS(STR(?source), "urn:fmam:receipt:") || STRSTARTS(STR(?source), "urn:fmam:pack:"))
+    }
+    ORDER BY ASC(?qid) ASC(?aid)
+---
+# Procurement FAQ
+
+Standing: UNVERIFIED
+
+Projected from the pack ontology. Only answers whose source is a receipt IRI or a Turtle subject IRI
+appear here; every claim is backed by the source shown. SELECT != CONSTRUCT != DO; this document
+carries no DO authority.
+
+{% for q in questions %}## {{ q.qname }}
+
+Category: `{{ q.cat }}` (`{{ q.qid }}`)
+
+{% for a in answers %}{% if a.qid == q.qid %}- {{ a.label }}
+  Claim: `{{ a.claim }}`
+  Source: `{{ a.source }}`
+{% endif %}{% endfor %}
+{% endfor %}## See Also
+
+- `/.well-known/procurement-manifest.json`

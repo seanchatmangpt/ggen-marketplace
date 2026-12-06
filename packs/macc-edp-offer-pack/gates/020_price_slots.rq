@@ -1,0 +1,27 @@
+# MESSAGE: a price slot is either UNSET (no amount present) or SOURCED (amount and priceSource both
+# present). This pack never mints a price. Any row is a refusal.
+PREFIX meo: <https://fmam.dev/ns/macc-edp-offer#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:priceState ?s . FILTER(?s IN ("UNSET", "SOURCED")) }
+    BIND("PRICE_STATE_INVALID" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:priceState "UNSET" ; meo:flatRateUsdCents ?c .
+    BIND("PRICE_PRESENT_WHILE_UNSET" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:priceState "SOURCED" .
+    FILTER NOT EXISTS { ?o meo:flatRateUsdCents ?c }
+    BIND("SOURCED_PRICE_AMOUNT_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:priceState "SOURCED" .
+    FILTER NOT EXISTS { ?o meo:priceSource ?src }
+    BIND("SOURCED_PRICE_SOURCE_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

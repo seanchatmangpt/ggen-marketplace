@@ -1,0 +1,75 @@
+# LAW (ALEPH-OMNIBUS-27.1 lane CS5): THE HEADER ALWAYS EXISTS, LINE ROWS ARE
+# OPTIONAL. One row per ledger role (incumbent, aleph) carrying the pack and
+# claim scalars is REQUIRED; each SOURCED (amount-carrying) TCO line adds rows
+# via OPTIONAL. With zero sourced money lines the query still returns one row
+# per ledger role (line variables unbound), so the ggen static-rule common-key
+# flatten (ggen-engine generation_rules.rs L114: only keys present in EVERY row
+# reach the top-level Tera context) keeps bin_suffix and friends bound — the
+# rule renders for any pack conforming to the schema, zero, one or many lines.
+# ?sourced_line_total (pack-level COUNT subselect; aggregation without GROUP BY
+# is one implicit group, so it is constant across every row) feeds the facts
+# template's array length. UNSUPPORTED rows (no amounts) are NOT
+# emitted here — queries/tco_unsupported_erp.rq covers them.
+# Staged by lane CS3 (ALEPH-OMNIBUS-27.1): new file for the family pack
+# packs/challenger-sales-cscb/queries/, modelled on queries/tco_lines_bi.rq with
+# the ledger identifier changed (interlock: never applied by a CS3/CS4 lane).
+# Line IRIs MUST contain the ":line:" segment (line_id is derived from it).
+# dcterms:title values MUST be Rust-string-safe (no backslash/quote/control
+# characters) — depth-2 insurance is the 060 gate + reviewer, not this query.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema:  <https://schema.org/>
+SELECT ?pack_iri ?pack_version ?floor_multiple ?as_of_max_age_days
+       ?pack_version_date ?bin_suffix ?standing ?arbitrage_formula ?ledger_role
+       ?sourced_line_total
+       ?line_id ?title ?amount_low_cents ?amount_high_cents
+       ?line_class ?source_iri ?as_of
+WHERE {
+  ?pack dcterms:identifier "csct-sap-ecc-tco" ;
+        schema:softwareVersion ?pack_version ;
+        schema:hasPart ?ledger , ?claim .
+  BIND(STR(?pack) AS ?pack_iri)
+  ?claim schema:additionalProperty
+        [ schema:propertyID "floor_multiple"      ; schema:value ?floor_multiple ] ,
+        [ schema:propertyID "as_of_max_age_days"  ; schema:value ?as_of_max_age_days ] ,
+        [ schema:propertyID "pack_version_date"   ; schema:value ?pack_version_date ] ,
+        [ schema:propertyID "bin_suffix"          ; schema:value ?bin_suffix ] ,
+        [ schema:propertyID "standing"            ; schema:value ?standing ] ,
+        [ schema:propertyID "arbitrage_formula"   ; schema:value ?arbitrage_formula ] .
+  ?ledger schema:additionalProperty
+          [ schema:propertyID "ledger_role" ; schema:value ?ledger_role ] .
+  {
+    # Pack-level count of SOURCED money lines: aggregation without GROUP BY is
+    # a single implicit group (one row even over an empty WHERE, COUNT = 0),
+    # so ?sourced_line_total joins into EVERY outer row as a common key.
+    # Fresh variable names: a sub-select is evaluated bottom-up, so outer
+    # bindings are invisible inside it; the pack is re-selected by its
+    # (unique) dcterms:identifier literal.
+    SELECT (COUNT(?sl) AS ?sourced_line_total)
+    WHERE {
+      ?sp dcterms:identifier "csct-sap-ecc-tco" ;
+          schema:hasPart ?sled .
+      ?sled schema:hasPart ?sl .
+      ?sl dcterms:title ?stitle ;
+          dcterms:source ?ssrc ;
+          dcterms:issued ?sissued ;
+          schema:additionalProperty
+            [ schema:propertyID "amount_low_cents"  ; schema:value ?slo ] ,
+            [ schema:propertyID "amount_high_cents" ; schema:value ?shi ] ,
+            [ schema:propertyID "line_class"        ; schema:value ?sclass ] .
+    }
+  }
+  OPTIONAL {
+    ?ledger schema:hasPart ?line .
+    ?line dcterms:title ?title ;
+          dcterms:source ?src ;
+          dcterms:issued ?issued ;
+          schema:additionalProperty
+            [ schema:propertyID "amount_low_cents"  ; schema:value ?amount_low_cents ] ,
+            [ schema:propertyID "amount_high_cents" ; schema:value ?amount_high_cents ] ,
+            [ schema:propertyID "line_class"        ; schema:value ?line_class ] .
+    BIND(STRAFTER(STR(?line), ":line:") AS ?line_id)
+    BIND(STR(?src) AS ?source_iri)
+    BIND(STR(?issued) AS ?as_of)
+  }
+}
+ORDER BY ?ledger_role ?line_id

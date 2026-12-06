@@ -1,0 +1,23 @@
+# MESSAGE: every Cell has exactly the closed-vocabulary standing ALIVE | UNVERIFIED | UNSUPPORTED.
+# Any row is a refusal.
+PREFIX agm: <https://fmam.dev/ns/agent-governance-matrix#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?c a agm:Cell .
+    FILTER NOT EXISTS { ?c agm:standing ?s }
+    BIND("STANDING_MISSING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a agm:Cell ; agm:standing ?s .
+    FILTER(STR(?s) NOT IN ("ALIVE", "UNVERIFIED", "UNSUPPORTED"))
+    BIND("STANDING_OUTSIDE_VOCABULARY" AS ?violation)
+    BIND(CONCAT(STR(?c), " = ", STR(?s)) AS ?detail)
+  } UNION {
+    ?c a agm:Cell ; agm:standing ?s1 , ?s2 .
+    FILTER(STR(?s1) < STR(?s2))
+    BIND("STANDING_AMBIGUOUS" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

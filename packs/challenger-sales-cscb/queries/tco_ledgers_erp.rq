@@ -1,0 +1,51 @@
+# One row per TCO ledger of the "csct-sap-ecc-tco" pack: role, sourced and
+# unsupported line counts, the claim scalars, and the refusal-code notations
+# (skos:notation law - the binary prints the codes rendered from the graph,
+# never literals baked in source). The counts subselect is grouped per ledger
+# (SUM over IF/EXISTS); the line join inside it is OPTIONAL with IF(BOUND)
+# guards (CS5 repair, ALEPH-OMNIBUS-27.1), so every ledger role yields exactly
+# one manifest row even with zero lines — the rule renders for any conforming
+# pack. IF(BOUND) is required: an EXISTS over an unbound variable would be a
+# graph-wide existential, not a row property.
+# Staged by lane CS3 (ALEPH-OMNIBUS-27.1): new file for the family pack
+# packs/challenger-sales-cscb/queries/, modelled on queries/tco_ledgers.rq with
+# the ledger identifier changed (the family query pins "csct-bi-tco" and so is
+# BI-specific; each ledger needs its own per-ledger variant).
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema:  <https://schema.org/>
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+SELECT ?pack_iri ?pack_version ?bin_suffix ?ledger_role ?sourced_line_count
+       ?unsupported_line_count ?floor_multiple ?standing
+       ?refusal_unsourced ?refusal_floor ?refusal_envelope
+WHERE {
+  ?pack dcterms:identifier "csct-sap-ecc-tco" ;
+        schema:softwareVersion ?pack_version ;
+        schema:hasPart ?ledger , ?claim .
+  BIND(STR(?pack) AS ?pack_iri)
+  ?claim schema:additionalProperty
+        [ schema:propertyID "floor_multiple" ; schema:value ?floor_multiple ] ,
+        [ schema:propertyID "bin_suffix"     ; schema:value ?bin_suffix ] ,
+        [ schema:propertyID "standing"       ; schema:value ?standing ] .
+  {
+    SELECT ?ledger (SAMPLE(?r) AS ?ledger_role) (SUM(?is_sourced) AS ?sourced_line_count)
+           (SUM(?is_unsup) AS ?unsupported_line_count)
+    WHERE {
+      ?ledger schema:additionalProperty
+              [ schema:propertyID "ledger_role" ; schema:value ?r ] .
+      OPTIONAL { ?ledger schema:hasPart ?ln . }
+      BIND(IF(BOUND(?ln), EXISTS { ?ln schema:additionalProperty
+            [ schema:propertyID "amount_low_cents" ; schema:value ?anyLo ] },
+             false) AS ?s)
+      BIND(IF(BOUND(?ln), EXISTS { ?ln schema:additionalProperty
+            [ schema:propertyID "source_status" ; schema:value "UNSUPPORTED" ] },
+             false) AS ?u)
+      BIND(IF(?s, 1, 0) AS ?is_sourced)
+      BIND(IF(?u, 1, 0) AS ?is_unsup)
+    }
+    GROUP BY ?ledger
+  }
+  ?c1 dcterms:identifier "refused_witness_invalid" ; skos:notation ?refusal_unsourced .
+  ?c2 dcterms:identifier "refused_budget_exceeded" ; skos:notation ?refusal_floor .
+  ?c3 dcterms:identifier "refused_bad_envelope"   ; skos:notation ?refusal_envelope .
+}
+ORDER BY ?ledger_role

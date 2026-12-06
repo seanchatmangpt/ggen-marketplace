@@ -1,0 +1,40 @@
+# MESSAGE: every CRA report stage must carry deadline hours (positive integer); the three stage kinds
+# early_warning, notification and final_report must each be present; early_warning is at most 24 h
+# and notification at most 72 h. The COUNT sub-select always yields a row, so an empty stage family
+# fires STAGE_COUNT_BELOW_3 (anti-vacuity branch). Any row is a refusal.
+PREFIX crs: <https://fmam.dev/ns/eu-cra-srp-vex#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a crs:ReportStage } }
+    FILTER(?n < 3)
+    BIND("STAGE_COUNT_BELOW_3" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s a crs:ReportStage .
+    FILTER NOT EXISTS { ?s crs:deadlineHours ?h }
+    BIND("STAGE_DEADLINE_MISSING" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a crs:ReportStage ; crs:deadlineHours ?h .
+    FILTER(?h < 1)
+    BIND("STAGE_DEADLINE_NOT_POSITIVE" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    VALUES ?kind { "early_warning" "notification" "final_report" }
+    FILTER NOT EXISTS { ?s a crs:ReportStage ; crs:stageKind ?kind }
+    BIND("STAGE_KIND_MISSING" AS ?violation)
+    BIND(?kind AS ?detail)
+  } UNION {
+    ?s a crs:ReportStage ; crs:stageKind "early_warning" ; crs:deadlineHours ?h .
+    FILTER(?h > 24)
+    BIND("EARLY_WARNING_OVER_24H" AS ?violation)
+    BIND(STR(?h) AS ?detail)
+  } UNION {
+    ?s a crs:ReportStage ; crs:stageKind "notification" ; crs:deadlineHours ?h .
+    FILTER(?h > 72)
+    BIND("NOTIFICATION_OVER_72H" AS ?violation)
+    BIND(STR(?h) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

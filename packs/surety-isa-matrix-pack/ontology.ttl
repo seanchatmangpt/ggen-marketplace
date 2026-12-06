@@ -1,0 +1,87 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sim: <https://fmam.dev/ns/surety-isa-matrix#> .
+
+# SIMULATED software matrix. Each IsaTarget corresponds to one channel seat of the (3,4) voter in
+# /Users/sac/fmam/crates/fmam-surety (voter_gate.rs, gate.rs). Real hardware HIL is BLOCKED and
+# out of scope. Standing vocabulary is closed: ALIVE | UNKNOWN | BLOCKED | UNSUPPORTED.
+# ALIVE requires a local runtime and a Probe. Authoring-time observation: no qemu-* binary exists
+# under /opt/homebrew/bin, hence riscv64 and CHERI are BLOCKED. aarch64 and x86_64 runtime
+# presence was not executed at authoring, hence UNKNOWN until a probe receipt flips them.
+
+# ---------------------------------------------------------------- classes
+sim:IsaTarget a rdfs:Class ; rdfs:label "IsaTarget" ;
+    rdfs:comment "One instruction-set target of the simulated surety matrix." .
+sim:Probe a rdfs:Class ; rdfs:label "Probe" ;
+    rdfs:comment "Exactly what is run for a target. The command text contains no single quote." .
+sim:Result a rdfs:Class ; rdfs:label "Result" ;
+    rdfs:comment "Result slot of a target. Closed set: UNVERIFIED | OBSERVED_PASS | FAIL | REFUSED." .
+
+# ---------------------------------------------------------------- properties
+sim:isaName a rdf:Property ; rdfs:comment "ISA identifier." .
+sim:channelSeat a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Voter channel seat 1..4." .
+sim:standing a rdf:Property ; rdfs:comment "ALIVE | UNKNOWN | BLOCKED | UNSUPPORTED." .
+sim:reason a rdf:Property ; rdfs:comment "Mandatory non-empty reason for the standing." .
+sim:runtime a rdf:Property ; rdfs:comment "Local runtime that executes the probe." .
+sim:hasProbe a rdf:Property .
+sim:probeCommand a rdf:Property ; rdfs:comment "Shell command run by the runner skeleton." .
+sim:hasResult a rdf:Property .
+sim:resultValue a rdf:Property .
+sim:simulated a rdf:Property ; rdfs:range xsd:boolean .
+
+# ---------------------------------------------------------------- x86_64
+sim:isa_x86_64 a sim:IsaTarget ;
+    sim:isaName "x86_64" ;
+    sim:channelSeat 1 ;
+    sim:standing "UNKNOWN" ;
+    sim:reason "x86_64-apple-darwin runs natively or under Rosetta; runtime presence not executed at authoring, probe receipt required" ;
+    sim:runtime "rustc x86_64-apple-darwin target" ;
+    sim:simulated true ;
+    sim:hasProbe sim:probe_x86_64 ;
+    sim:hasResult sim:result_x86_64 .
+sim:probe_x86_64 a sim:Probe ;
+    sim:probeCommand "${FMAM_ROOT:-$HOME/fmam}/scripts/cargo_serial.sh test -p fmam-surety --target x86_64-apple-darwin" .
+sim:result_x86_64 a sim:Result ; sim:resultValue "UNVERIFIED" .
+
+# ---------------------------------------------------------------- aarch64
+sim:isa_aarch64 a sim:IsaTarget ;
+    sim:isaName "aarch64" ;
+    sim:channelSeat 2 ;
+    sim:standing "UNKNOWN" ;
+    sim:reason "aarch64-apple-darwin is the probable host target; runtime presence not executed at authoring, probe receipt required" ;
+    sim:runtime "rustc aarch64-apple-darwin target" ;
+    sim:simulated true ;
+    sim:hasProbe sim:probe_aarch64 ;
+    sim:hasResult sim:result_aarch64 .
+sim:probe_aarch64 a sim:Probe ;
+    sim:probeCommand "${FMAM_ROOT:-$HOME/fmam}/scripts/cargo_serial.sh test -p fmam-surety --target aarch64-apple-darwin" .
+sim:result_aarch64 a sim:Result ; sim:resultValue "UNVERIFIED" .
+
+# ---------------------------------------------------------------- riscv64
+sim:isa_riscv64 a sim:IsaTarget ;
+    sim:isaName "riscv64" ;
+    sim:channelSeat 3 ;
+    sim:standing "BLOCKED" ;
+    sim:reason "no qemu-system-riscv64 under /opt/homebrew/bin at authoring; install qemu and a riscv64 guest kernel, then re-observe" ;
+    sim:runtime "qemu-system-riscv64" ;
+    sim:simulated true ;
+    sim:hasProbe sim:probe_riscv64 ;
+    sim:hasResult sim:result_riscv64 .
+sim:probe_riscv64 a sim:Probe ;
+    sim:probeCommand "qemu-system-riscv64 -machine virt -nographic -bios none -kernel ${ISA_RISCV64_KERNEL:?ISA_RISCV64_KERNEL unset}" .
+sim:result_riscv64 a sim:Result ; sim:resultValue "UNVERIFIED" .
+
+# ---------------------------------------------------------------- CHERI-RISC-V
+sim:isa_cheri_riscv64 a sim:IsaTarget ;
+    sim:isaName "cheri-riscv64" ;
+    sim:channelSeat 4 ;
+    sim:standing "BLOCKED" ;
+    sim:reason "CHERI-RISC-V needs the CHERI fork of QEMU (qemu-system-riscv64cheri) and a CheriBSD image; neither present locally" ;
+    sim:runtime "qemu-system-riscv64cheri" ;
+    sim:simulated true ;
+    sim:hasProbe sim:probe_cheri_riscv64 ;
+    sim:hasResult sim:result_cheri_riscv64 .
+sim:probe_cheri_riscv64 a sim:Probe ;
+    sim:probeCommand "qemu-system-riscv64cheri -machine virt -nographic -kernel ${ISA_CHERI_KERNEL:?ISA_CHERI_KERNEL unset}" .
+sim:result_cheri_riscv64 a sim:Result ; sim:resultValue "UNVERIFIED" .

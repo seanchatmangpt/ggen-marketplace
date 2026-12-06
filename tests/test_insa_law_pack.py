@@ -71,16 +71,17 @@ def test_verify_py_zero_rows_exit_zero() -> None:
     assert "all gates zero-rows" in result.stdout
 
 
-def test_generated_rust_gate_suite_passes() -> None:
+def test_generated_rust_gate_suite_passes(tmp_path: Path) -> None:
     rustc = shutil.which("rustc")
     assert rustc is not None, "rustc required for the generated gate suite court"
     generated = PACK / "generated" / "vow_order.rs"
+    exe = tmp_path / "insa_law_pack_vow_order_test"
     result = subprocess.run(
-        [rustc, "--test", str(generated), "-o", "/tmp/insa_law_pack_vow_order_test"],
+        [rustc, "--test", str(generated), "-o", str(exe)],
         capture_output=True,
         text=True,
     )
     assert result.returncode == 0, result.stderr
-    run = subprocess.run(["/tmp/insa_law_pack_vow_order_test"], capture_output=True, text=True)
+    run = subprocess.run([str(exe)], capture_output=True, text=True)
     assert run.returncode == 0, run.stdout + run.stderr
     assert "test result: ok" in run.stdout

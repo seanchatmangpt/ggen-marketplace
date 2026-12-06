@@ -1,0 +1,44 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rpl: <https://fmam.dev/ns/counterfactual-replay#> .
+
+# Source of truth for counterfactual replay: N historical .aod fossils are replayed against a
+# hypothetical .ttl cartridge and per-fossil verdicts are diffed (before vs after).
+# Status wire values follow fmam_abi::RefusalCode in /Users/sac/fmam/crates/fmam-abi/src/lib.rs
+# (0x0000 ALIVE, 0xE501..0xE50A). Replay op default 0x0404 = FmamOp::ProcessOcelDrain.
+
+# ---------------------------------------------------------------- classes
+rpl:ReplayRun a rdfs:Class ; rdfs:label "ReplayRun" ;
+    rdfs:comment "One replay of a fossil corpus against one hypothetical cartridge. Records both digests and summary counts." .
+rpl:VerdictDiff a rdfs:Class ; rdfs:label "VerdictDiff" ;
+    rdfs:comment "Per-fossil verdict before and after the hypothetical cartridge." .
+rpl:Status a rdfs:Class ; rdfs:label "Status" ;
+    rdfs:comment "A response status: 0x0000 or a fmam_abi::RefusalCode value." .
+
+# ---------------------------------------------------------------- properties
+rpl:name a rdf:Property ; rdfs:comment "Identifier of a Status (wire name)." .
+rpl:code a rdf:Property ; rdfs:comment "Status wire value as 0xXXXX text." .
+rpl:rustVariant a rdf:Property ; rdfs:comment "fmam_abi::RefusalCode variant name, empty for 0x0000." .
+rpl:run a rdf:Property ; rdfs:comment "The ReplayRun a VerdictDiff belongs to." .
+rpl:corpusDigest a rdf:Property ; rdfs:comment "sha256 hex (64 chars) over sorted fossil names and per-fossil sha256." .
+rpl:cartridgeDigest a rdf:Property ; rdfs:comment "sha256 hex (64 chars) of the hypothetical cartridge .ttl bytes." .
+rpl:fossilCount a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Number of fossils replayed." .
+rpl:changedCount a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Number of VerdictDiffs whose before status differs from after status." .
+rpl:unchangedCount a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Number of VerdictDiffs whose before status equals after status." .
+rpl:fossilId a rdf:Property ; rdfs:comment "Fossil file name (stem) within the corpus." .
+rpl:beforeStatus a rdf:Property ; rdfs:comment "Status individual observed without the cartridge policy." .
+rpl:afterStatus a rdf:Property ; rdfs:comment "Status individual observed with the cartridge policy." .
+
+# ---------------------------------------------------------------- status table
+rpl:S0000 a rpl:Status ; rpl:name "ALIVE" ; rpl:code "0x0000" ; rpl:rustVariant "" .
+rpl:SE501 a rpl:Status ; rpl:name "REFUSED_UNKNOWN_OP" ; rpl:code "0xE501" ; rpl:rustVariant "RefusedUnknownOp" .
+rpl:SE502 a rpl:Status ; rpl:name "REFUSED_BAD_ENVELOPE" ; rpl:code "0xE502" ; rpl:rustVariant "RefusedBadEnvelope" .
+rpl:SE503 a rpl:Status ; rpl:name "REFUSED_WITNESS_INVALID" ; rpl:code "0xE503" ; rpl:rustVariant "RefusedWitnessInvalid" .
+rpl:SE504 a rpl:Status ; rpl:name "REFUSED_CAPACITY" ; rpl:code "0xE504" ; rpl:rustVariant "RefusedCapacity" .
+rpl:SE505 a rpl:Status ; rpl:name "REFUSED_UNSUPPORTED_DIALECT" ; rpl:code "0xE505" ; rpl:rustVariant "RefusedUnsupportedDialect" .
+rpl:SE506 a rpl:Status ; rpl:name "REFUSED_BUDGET_EXCEEDED" ; rpl:code "0xE506" ; rpl:rustVariant "RefusedBudgetExceeded" .
+rpl:SE507 a rpl:Status ; rpl:name "REFUSED_NOT_IMPLEMENTED" ; rpl:code "0xE507" ; rpl:rustVariant "RefusedNotImplemented" .
+rpl:SE508 a rpl:Status ; rpl:name "REFUSED_EXECUTION_ERROR" ; rpl:code "0xE508" ; rpl:rustVariant "RefusedExecutionError" .
+rpl:SE509 a rpl:Status ; rpl:name "REFUSED_UNKNOWN_SESSION" ; rpl:code "0xE509" ; rpl:rustVariant "RefusedUnknownSession" .
+rpl:SE50A a rpl:Status ; rpl:name "REFUSED_QUARANTINE" ; rpl:code "0xE50A" ; rpl:rustVariant "RefusedQuarantine" .

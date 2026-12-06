@@ -191,6 +191,7 @@ defmodule {{ server_module_name }} do
          {:ok, result} <- {{ dispatch_module }}.call(method, params, handler!(), ctx()) do
       to_pb!(resp_mod, result)
     else
+      {:error, %GRPC.RPCError{} = e} -> {:error, e}
       {:error, code, msg} -> {:error, GRPC.RPCError.exception(status: code, message: msg)}
     end
   end
@@ -216,6 +217,7 @@ defmodule {{ server_module_name }} do
           {:error, error}
       end
     else
+      {:error, %GRPC.RPCError{} = e} -> {:error, e}
       {:error, code, msg} -> {:error, GRPC.RPCError.exception(status: code, message: msg)}
       {:ok, _} ->
         {:error,
@@ -275,7 +277,29 @@ defmodule {{ server_module_name }} do
   # -- proto-JSON bridge (verbatim server.ex shape) ---------------------------
 
   defp to_params(req) do
-    {:ok, req |> Protobuf.JSON.encode!() |> Jason.decode!()}
+    # Protobuf.JSON.encode/1 return shape varies by protobuf version:
+    # accept {:ok, json}, a bare binary, or a bare map.
+    encoded =
+      try do
+        case Protobuf.JSON.encode(req) do
+          {:ok, json} when is_binary(json) -> {:ok, json}
+          {:ok, map} when is_map(map) -> Jason.encode(map)
+          {:error, _} = err -> err
+          json when is_binary(json) -> {:ok, json}
+          map when is_map(map) -> Jason.encode(map)
+          other -> {:error, {:unexpected_encode_result, other}}
+        end
+      rescue
+        e -> {:error, Exception.message(e)}
+      end
+
+    with {:ok, json} <- encoded,
+         {:ok, params} <- Jason.decode(json) do
+      {:ok, params}
+    else
+      {:error, reason} ->
+        {:error, GRPC.RPCError.exception(status: 3, message: "bad request: #{inspect(reason)}")}
+    end
   rescue
     e -> {:error, GRPC.RPCError.exception(status: 3, message: "bad request: #{Exception.message(e)}")}
   end

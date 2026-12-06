@@ -1,11 +1,16 @@
 PREFIX gac: <http://seanchatmangpt.github.io/packs/graphlaw-ash-capability#>
 
 # Closed vocabularies: engines, refusal_kinds, regimes, lease_ceilings, lease_reasons, ...
-SELECT ?vocab_name ?vocab_order ?vocab_value
+# vocab_error_class is '' when the registry entry carries no error_class.
+SELECT ?vocab_name ?vocab_order ?vocab_value ?vocab_error_class
 WHERE {
   ?entry a gac:VocabularyEntry ;
     gac:vocabOf ?vocab_name ;
     gac:vocabOrder ?vocab_order ;
     gac:vocabValue ?vocab_value .
+  OPTIONAL { ?entry gac:vocabErrorClass ?class_raw }
+  OPTIONAL { ?kc a gac:RefusalKindClass ; gac:refusalKindName ?kind_name ; gac:errorClass ?class_raw .
+             FILTER(?vocab_name = "refusal_kinds" && ?kind_name = ?vocab_value) }
+  BIND(COALESCE(STR(?class_raw), "") AS ?vocab_error_class)
 }
 ORDER BY ?vocab_name ?vocab_order

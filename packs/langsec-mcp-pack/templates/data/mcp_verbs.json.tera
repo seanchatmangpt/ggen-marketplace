@@ -1,0 +1,82 @@
+---
+to: "policy/mcp_verbs.json"
+force: true
+sparql:
+  verbs: |
+    PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+    SELECT ?name ?rank
+    WHERE {
+      ?v a lmp:VerbClass ; lmp:verbName ?name ; lmp:verbRank ?rank .
+    }
+    ORDER BY ASC(?rank)
+  control: |
+    PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+    SELECT ?verb ?seat ?approval ?metaKey ?code ?refusal
+    WHERE {
+      ?c a lmp:ActuationControl ; lmp:controlVerb ?v ; lmp:seat ?seat ;
+         lmp:approvalKind ?approval ; lmp:metaKey ?metaKey ;
+         lmp:refusalCode ?code ; lmp:refusalName ?refusal .
+      ?v lmp:verbName ?verb .
+    }
+  rules: |
+    PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+    SELECT ?ruleId ?kind ?limit ?code ?refusal
+    WHERE {
+      ?r a lmp:StrictJsonRule ; lmp:ruleId ?ruleId ; lmp:ruleKind ?kind ;
+         lmp:refusalCode ?code ; lmp:refusalName ?refusal .
+      OPTIONAL { ?r lmp:limit ?limit }
+    }
+    ORDER BY ASC(?ruleId)
+  call_shape: |
+    PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+    SELECT ?version ?method
+    WHERE {
+      ?c a lmp:McpToolCall ; lmp:jsonrpcVersion ?version ; lmp:method ?method .
+    }
+  fields: |
+    PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+    SELECT ?fieldName ?requiredText
+    WHERE {
+      ?c a lmp:McpToolCall ; lmp:hasField ?f .
+      ?f lmp:fieldName ?fieldName ; lmp:fieldRequired ?req .
+      BIND(STR(?req) AS ?requiredText)
+    }
+    ORDER BY ASC(?fieldName)
+  tools: |
+    PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+    SELECT ?name ?verb ?seatText ?source
+    WHERE {
+      ?t a lmp:McpTool ; lmp:toolName ?name ; lmp:verbClass ?v ;
+         lmp:requiresSeatApproval ?seat ; lmp:toolSource ?source .
+      ?v lmp:verbName ?verb .
+      BIND(STR(?seat) AS ?seatText)
+    }
+    ORDER BY ASC(?name)
+---
+{% set ctl = control | first %}{% set shape = call_shape | first %}{
+  "schema": "langsec-mcp/verbs/1",
+  "verbs": [
+{% for v in verbs %}    { "name": "{{ v.name | safe }}", "rank": {{ v.rank }} }{% if not loop.last %},{% endif %}
+{% endfor %}  ],
+  "control": {
+    "verb": "{{ ctl.verb | safe }}",
+    "seat": "{{ ctl.seat | safe }}",
+    "approval": "{{ ctl.approval | safe }}",
+    "metaKey": "{{ ctl.metaKey | safe }}",
+    "code": "{{ ctl.code | safe }}",
+    "name": "{{ ctl.refusal | safe }}"
+  },
+  "strictJson": [
+{% for r in rules %}    { "id": "{{ r.ruleId | safe }}", "kind": "{{ r.kind | safe }}", "limit": {{ r.limit | default(value="null") }}, "code": "{{ r.code | safe }}", "name": "{{ r.refusal | safe }}" }{% if not loop.last %},{% endif %}
+{% endfor %}  ],
+  "call": {
+    "jsonrpc": "{{ shape.version | safe }}",
+    "method": "{{ shape.method | safe }}",
+    "fields": [
+{% for f in fields %}      { "name": "{{ f.fieldName | safe }}", "required": {{ f.requiredText }} }{% if not loop.last %},{% endif %}
+{% endfor %}    ]
+  },
+  "tools": [
+{% for t in tools %}    { "name": "{{ t.name | safe }}", "verb": "{{ t.verb | safe }}", "requiresSeatApproval": {{ t.seatText }}, "source": "{{ t.source | safe }}" }{% if not loop.last %},{% endif %}
+{% endfor %}  ]
+}

@@ -8,7 +8,11 @@ Disciplines:
 """
 from __future__ import annotations
 
+import atexit
 import json
+import os
+import shutil
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
@@ -20,7 +24,13 @@ ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "packs" / "rust-wasi-wasmex-pack"
 TEMPLATES_DIR = PACK / "templates"
 PNML_SPEC = ROOT / "spec" / "wasm_lifecycle.pnml"
-GLOBAL_WASM_TRACE_DB = Path("/tmp/wasm_chicago_trace.sqlite")
+# Private 0700 dir per run; CI that needs a stable path sets WASM_CHICAGO_TRACE_DB.
+if os.environ.get("WASM_CHICAGO_TRACE_DB"):
+    GLOBAL_WASM_TRACE_DB = Path(os.environ["WASM_CHICAGO_TRACE_DB"])
+else:
+    _TRACE_DIR = tempfile.mkdtemp(prefix="wasm_chicago_")
+    atexit.register(shutil.rmtree, _TRACE_DIR, True)
+    GLOBAL_WASM_TRACE_DB = Path(_TRACE_DIR) / "wasm_chicago_trace.sqlite"
 
 
 def _record_wasm_trace(pm4py_session: PM4PySession) -> None:

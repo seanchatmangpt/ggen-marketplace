@@ -8,8 +8,24 @@ set -euo pipefail
 
 echo "=== XaaS resource extension upgrade (ggen-generated): $(date) ==="
 
+_chk() {
+  case "$1" in
+    *[!A-Za-z0-9_.]*|'') echo "REFUSED: unsafe RDF-derived word" >&2; exit 1 ;;
+  esac
+}
+
+# Validation block: every RDF-derived word is checked BEFORE any command runs.
 {% for row in results %}
-mix ash.extend {{ row["domainModule"] }}.{{ row["moduleName"] }} postgres,json_api,graphql --yes
+{%- set dm = row["domainModule"] | replace(from="'", to="'\''") %}
+{%- set mn = row["moduleName"] | replace(from="'", to="'\''") %}
+_chk '{{ dm }}'
+_chk '{{ mn }}'
+{% endfor %}
+
+{% for row in results %}
+{%- set dm = row["domainModule"] | replace(from="'", to="'\''") %}
+{%- set mn = row["moduleName"] | replace(from="'", to="'\''") %}
+mix ash.extend '{{ dm }}.{{ mn }}' postgres,json_api,graphql --yes
 {% endfor %}
 
 # Domain-level API wiring (json_api/graphql routes/queries/mutations) --

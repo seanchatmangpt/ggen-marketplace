@@ -1,0 +1,18 @@
+# MESSAGE: every ERP system needs at least one interface. The COUNT sub-select always yields a
+# row, so an empty ErpSystem family fires SYSTEM_COUNT_ZERO (anti-vacuity). Any row is a refusal.
+PREFIX mae: <https://fmam.dev/ns/ma-erp-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mae:ErpSystem } }
+    FILTER(?n = 0)
+    BIND("SYSTEM_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?m a mae:ErpSystem .
+    FILTER NOT EXISTS { ?m mae:hasInterface ?i }
+    BIND("SYSTEM_WITHOUT_INTERFACE" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

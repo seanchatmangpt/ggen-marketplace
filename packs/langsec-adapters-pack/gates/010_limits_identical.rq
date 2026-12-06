@@ -1,0 +1,32 @@
+# MESSAGE: every adapter binding of a limit must equal the Limit value (one value per limit across
+# all adapters); every scanner adapter binds every scanner-scope limit; every non-scanner json
+# adapter reuses a scanner adapter. The COUNT sub-select fires when no scanner limit exists
+# (anti-vacuity). Any row is a refusal.
+PREFIX lsa: <https://fmam.dev/ns/langsec-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?l) AS ?n) WHERE { ?l a lsa:Limit ; lsa:scope "scanner" } }
+    FILTER(?n = 0)
+    BIND("NO_SCANNER_LIMITS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?b a lsa:Binding ; lsa:ofAdapter ?a ; lsa:ofLimit ?l ; lsa:boundValue ?v .
+    ?l lsa:value ?lv .
+    FILTER(?v != ?lv)
+    BIND("LIMIT_VALUE_DIVERGES" AS ?violation)
+    BIND(CONCAT(STR(?a), " ", STR(?l), " bound=", STR(?v), " limit=", STR(?lv)) AS ?detail)
+  } UNION {
+    ?a a lsa:Adapter ; lsa:scanner true .
+    ?l a lsa:Limit ; lsa:scope "scanner" .
+    FILTER NOT EXISTS { ?b a lsa:Binding ; lsa:ofAdapter ?a ; lsa:ofLimit ?l }
+    BIND("SCANNER_LIMIT_UNBOUND" AS ?violation)
+    BIND(CONCAT(STR(?a), " ", STR(?l)) AS ?detail)
+  } UNION {
+    ?a a lsa:Adapter ; lsa:family "json" ; lsa:scanner false .
+    FILTER NOT EXISTS { ?a lsa:reuses ?s . ?s lsa:scanner true }
+    BIND("NON_SCANNER_WITHOUT_SCANNER_REUSE" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

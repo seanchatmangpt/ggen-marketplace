@@ -1,0 +1,18 @@
+# MESSAGE: every artifact needs a strangler phase in {observe, shadow, cutover}. Any row is a
+# refusal.
+PREFIX bt: <https://fmam.dev/ns/biztalk-escape#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?a a bt:Artifact .
+    FILTER NOT EXISTS { ?a bt:phase ?p }
+    BIND("PHASE_MISSING" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a bt:Artifact ; bt:phase ?p .
+    FILTER(STR(?p) NOT IN ("observe", "shadow", "cutover"))
+    BIND("PHASE_INVALID" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

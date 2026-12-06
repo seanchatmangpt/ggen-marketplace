@@ -1,0 +1,164 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema:  <https://schema.org/> .
+@prefix pa:      <urn:fmam:pack:procurement-agent-surface-pack:> .
+@prefix rv:      <urn:fmam:pack:revops-aleph-2027-pack:> .
+
+# =============================================================================
+# procurement-agent-surface-pack: vendor procurement answers for buyer AI agents.
+# Public vocabularies only (SKOS, Dublin Core, schema.org); zero private namespaces.
+#   ProcurementQuestion = schema:Question (+ dcterms:subject -> category skos:Concept)
+#   Answer              = schema:Answer, linked by schema:acceptedAnswer
+#   Answer source       = dcterms:source IRI: urn:fmam:receipt:* (receipt) or urn:fmam:pack:*
+#                         (Turtle subject, e.g. revops-aleph-2027-pack routes/offers); never a literal
+#   Claim object        = schema:about IRI; the claim node carries the same dcterms:source
+#   Manifest            = schema:DigitalDocument served at /.well-known/procurement-manifest.json
+# Route, offer and report IRIs are reused from revops-aleph-2027-pack (prefix rv:); they are
+# referenced as sources, not redefined here.
+# =============================================================================
+
+pa:category-scheme a skos:ConceptScheme ;
+    dcterms:title "ProcurementQuestion categories" ;
+    skos:hasTopConcept pa:cat-security, pa:cat-pricing, pa:cat-deadline, pa:cat-residency .
+
+pa:cat-security a skos:Concept ;
+    skos:inScheme pa:category-scheme ;
+    skos:notation "SECURITY_POSTURE" ;
+    skos:prefLabel "Security posture" .
+
+pa:cat-pricing a skos:Concept ;
+    skos:inScheme pa:category-scheme ;
+    skos:notation "PRICING" ;
+    skos:prefLabel "Pricing" .
+
+pa:cat-deadline a skos:Concept ;
+    skos:inScheme pa:category-scheme ;
+    skos:notation "DEADLINE_COVERAGE" ;
+    skos:prefLabel "Deadline coverage" .
+
+pa:cat-residency a skos:Concept ;
+    skos:inScheme pa:category-scheme ;
+    skos:notation "DATA_RESIDENCY" ;
+    skos:prefLabel "Data residency" .
+
+# ---- Questions -------------------------------------------------------------
+
+pa:q-security a schema:Question ;
+    dcterms:identifier "Q-SEC" ;
+    dcterms:subject pa:cat-security ;
+    schema:name "What is the vendor's exploitable-vulnerability and agent-authority posture?" ;
+    schema:acceptedAnswer pa:a-sec-1, pa:a-sec-2 .
+
+pa:q-pricing a schema:Question ;
+    dcterms:identifier "Q-PRC" ;
+    dcterms:subject pa:cat-pricing ;
+    schema:name "How is the offer priced and what governs spend?" ;
+    schema:acceptedAnswer pa:a-prc-1 .
+
+pa:q-deadline a schema:Question ;
+    dcterms:identifier "Q-DLN" ;
+    dcterms:subject pa:cat-deadline ;
+    schema:name "Which buyer deadlines does the vendor cover?" ;
+    schema:acceptedAnswer pa:a-dln-r1, pa:a-dln-r2, pa:a-dln-r3, pa:a-dln-r4 .
+
+pa:q-residency a schema:Question ;
+    dcterms:identifier "Q-RES" ;
+    dcterms:subject pa:cat-residency ;
+    schema:name "Where does the workload run and what governs switching and egress?" ;
+    schema:acceptedAnswer pa:a-res-1 .
+
+# ---- Answers and claims (source = IRI, claim = IRI, nothing else) ------------
+
+pa:a-sec-1 a schema:Answer ;
+    dcterms:identifier "A-SEC-1" ;
+    dcterms:source rv:cve-unlock-debt-report ;
+    schema:about pa:claim-cwe-unlock-mask-zero .
+
+pa:claim-cwe-unlock-mask-zero
+    dcterms:identifier "claim-cwe-unlock-mask-zero" ;
+    dcterms:source rv:cve-unlock-debt-report ;
+    skos:prefLabel "Reported cwe_unlock_mask baseline is 0." .
+
+pa:a-sec-2 a schema:Answer ;
+    dcterms:identifier "A-SEC-2" ;
+    dcterms:source rv:route-R4 ;
+    schema:about pa:claim-do-only-via-seat-as01 .
+
+pa:claim-do-only-via-seat-as01
+    dcterms:identifier "claim-do-only-via-seat-as01" ;
+    dcterms:source rv:route-R4 ;
+    skos:prefLabel "SELECT, CONSTRUCT and DO hold separate authority; consequential DO is signed only by Seat AS-01." .
+
+pa:a-prc-1 a schema:Answer ;
+    dcterms:identifier "A-PRC-1" ;
+    dcterms:source rv:macc-edp-private-offer ;
+    schema:about pa:claim-private-offer-with-stop-work-duty .
+
+pa:claim-private-offer-with-stop-work-duty
+    dcterms:identifier "claim-private-offer-with-stop-work-duty" ;
+    dcterms:source rv:macc-edp-private-offer ;
+    skos:prefLabel "Pricing is a private odrl:Offer whose permission expires before 2027-01-12 and carries a Monday stop-work duty." .
+
+pa:a-dln-r1 a schema:Answer ;
+    dcterms:identifier "A-DLN-R1" ;
+    dcterms:source rv:route-R1 ;
+    schema:about pa:claim-covers-legacy-erp-eol .
+
+pa:claim-covers-legacy-erp-eol
+    dcterms:identifier "claim-covers-legacy-erp-eol" ;
+    dcterms:source rv:route-R1 ;
+    skos:prefLabel "Legacy-ERP end of life (2027-01-11) is covered by a routed escape." .
+
+pa:a-dln-r2 a schema:Answer ;
+    dcterms:identifier "A-DLN-R2" ;
+    dcterms:source rv:route-R2 ;
+    schema:about pa:claim-covers-macc-edp-commit .
+
+pa:claim-covers-macc-edp-commit
+    dcterms:identifier "claim-covers-macc-edp-commit" ;
+    dcterms:source rv:route-R2 ;
+    skos:prefLabel "MACC / EDP unburned commit (2027-01-12) is covered by a routed offer." .
+
+pa:a-dln-r3 a schema:Answer ;
+    dcterms:identifier "A-DLN-R3" ;
+    dcterms:source rv:route-R3 ;
+    schema:about pa:claim-covers-eu-cra .
+
+pa:claim-covers-eu-cra
+    dcterms:identifier "claim-covers-eu-cra" ;
+    dcterms:source rv:route-R3 ;
+    skos:prefLabel "EU CRA and cyber-insurance (2027-12-11) is covered by a routed warranty path." .
+
+pa:a-dln-r4 a schema:Answer ;
+    dcterms:identifier "A-DLN-R4" ;
+    dcterms:source rv:route-R4 ;
+    schema:about pa:claim-covers-agent-governance .
+
+pa:claim-covers-agent-governance
+    dcterms:identifier "claim-covers-agent-governance" ;
+    dcterms:source rv:route-R4 ;
+    skos:prefLabel "Ungoverned AI agents (2027-12-11) are covered by the SELECT != CONSTRUCT != DO fence." .
+
+pa:a-res-1 a schema:Answer ;
+    dcterms:identifier "A-RES-1" ;
+    dcterms:source rv:route-R2 ;
+    schema:about pa:claim-local-workload-data-act .
+
+pa:claim-local-workload-data-act
+    dcterms:identifier "claim-local-workload-data-act" ;
+    dcterms:source rv:route-R2 ;
+    skos:prefLabel "The commit is converted into a local BI workload; EU Data Act switching and egress rules apply from 2027-01-12." .
+
+# ---- Manifest: served at /.well-known/procurement-manifest.json; size cap 10 KiB ----
+
+pa:manifest a schema:DigitalDocument ;
+    dcterms:identifier "procurement-manifest" ;
+    schema:name "procurement-agent-surface manifest" ;
+    schema:description "Receipt-backed answers to buyer procurement questions. Read-only SELECT surface; no DO authority." ;
+    schema:url "https://fmam.dev/procurement-agent-surface" ;
+    schema:softwareVersion "26.11.29" ;
+    schema:contentUrl "/.well-known/procurement-manifest.json" ;
+    schema:additionalProperty [ schema:propertyID "manifest_max_bytes" ; schema:value 10240 ] .

@@ -1,0 +1,43 @@
+# MESSAGE: every WarrantyQuote must name its Fleet and carry limitMin, limitMax and
+# feePerSubsidiary. Each amount is the literal UNSET, or a numeric value with an IRI source
+# (pw:<amount>Source). No invented prices. The COUNT sub-select always yields a row, so an empty
+# quote family fires QUOTE_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX pw: <https://fmam.dev/ns/parametric-warranty#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?q) AS ?n) WHERE { ?q a pw:WarrantyQuote } }
+    FILTER(?n < 1)
+    BIND("QUOTE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?q a pw:WarrantyQuote .
+    FILTER NOT EXISTS { ?q pw:forFleet ?f . ?f a pw:Fleet }
+    BIND("QUOTE_FLEET_MISSING" AS ?violation)
+    BIND(STR(?q) AS ?detail)
+  } UNION {
+    VALUES (?prop ?name) { (pw:limitMin "limitMin") (pw:limitMax "limitMax") (pw:feePerSubsidiary "feePerSubsidiary") }
+    ?q a pw:WarrantyQuote .
+    FILTER NOT EXISTS { ?q ?prop ?v }
+    BIND("QUOTE_AMOUNT_MISSING" AS ?violation)
+    BIND(CONCAT(STR(?q), " ", ?name) AS ?detail)
+  } UNION {
+    VALUES (?prop ?srcProp ?name) {
+      (pw:limitMin pw:limitMinSource "limitMin")
+      (pw:limitMax pw:limitMaxSource "limitMax")
+      (pw:feePerSubsidiary pw:feePerSubsidiarySource "feePerSubsidiary")
+    }
+    ?q a pw:WarrantyQuote ; ?prop ?v .
+    FILTER(STR(?v) != "UNSET")
+    FILTER NOT EXISTS { ?q ?srcProp ?s . FILTER(isIRI(?s)) }
+    BIND("QUOTE_AMOUNT_UNSOURCED" AS ?violation)
+    BIND(CONCAT(STR(?q), " ", ?name, " ", STR(?v)) AS ?detail)
+  } UNION {
+    VALUES (?prop ?name) { (pw:limitMin "limitMin") (pw:limitMax "limitMax") (pw:feePerSubsidiary "feePerSubsidiary") }
+    ?q a pw:WarrantyQuote ; ?prop ?v .
+    FILTER(STR(?v) != "UNSET" && (!isNumeric(?v) || ?v < 0))
+    BIND("QUOTE_AMOUNT_NOT_NUMERIC" AS ?violation)
+    BIND(CONCAT(STR(?q), " ", ?name, " ", STR(?v)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

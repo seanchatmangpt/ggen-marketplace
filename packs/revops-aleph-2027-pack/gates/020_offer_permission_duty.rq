@@ -1,0 +1,52 @@
+# MESSAGE: every offer is an odrl:Offer carrying an odrl:permission (with action and target) whose
+# odrl:duty is a typed odrl:Duty with an odrl:action; the MondayStopWorkDuty exists with
+# schema:byDay schema:Monday. The COUNT sub-select always yields a row, so an empty Offer family
+# fires OFFER_COUNT_ZERO (anti-vacuity). Any row is a refusal.
+PREFIX odrl: <http://www.w3.org/ns/odrl/2/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?o) AS ?n) WHERE { ?o a odrl:Offer } }
+    FILTER(?n < 1)
+    BIND("OFFER_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?o odrl:permission ?p .
+    FILTER NOT EXISTS { ?o a odrl:Offer }
+    BIND("OFFER_NOT_ODRL_OFFER" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a odrl:Offer .
+    FILTER NOT EXISTS { ?o odrl:permission ?p }
+    BIND("OFFER_PERMISSION_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a odrl:Offer ; odrl:permission ?p .
+    FILTER NOT EXISTS { ?p odrl:action ?a ; odrl:target ?t }
+    BIND("PERMISSION_ACTION_OR_TARGET_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a odrl:Offer ; odrl:permission ?p .
+    FILTER NOT EXISTS { ?p odrl:duty ?d }
+    BIND("OFFER_DUTY_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a odrl:Offer ; odrl:permission ?p .
+    ?p odrl:duty ?d .
+    FILTER NOT EXISTS { ?d a odrl:Duty ; odrl:action ?da }
+    BIND("DUTY_NOT_TYPED_WITH_ACTION" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  } UNION {
+    {
+      SELECT (COUNT(DISTINCT ?m) AS ?mn) WHERE {
+        ?m a odrl:Duty ; dcterms:identifier "monday-stop-work" ; schema:byDay schema:Monday .
+      }
+    }
+    FILTER(?mn != 1)
+    BIND("MONDAY_STOP_WORK_DUTY_NOT_1" AS ?violation)
+    BIND(STR(?mn) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

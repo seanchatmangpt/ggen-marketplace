@@ -1,0 +1,26 @@
+PREFIX gac: <http://seanchatmangpt.github.io/packs/graphlaw-ash-capability#>
+
+# Capabilities whose result struct is generated (no bindingResultModule override), crossed with
+# the projection target (same defaults as target.rq) so `to:` and the body read it from the op row.
+SELECT ?op_name ?op_order ?op_summary ?namespace ?path_prefix ?copyright_holder
+WHERE {
+  ?capability a gac:Capability ;
+    gac:opName ?op_name ;
+    gac:opOrder ?op_order ;
+    gac:opSummary ?op_summary .
+  FILTER NOT EXISTS {
+    ?binding a gac:OpBinding ;
+      gac:bindingOp ?op_name ;
+      gac:bindingResultModule ?override_module .
+  }
+  OPTIONAL {
+    ?target a gac:ProjectionTarget .
+    OPTIONAL { ?target gac:targetNamespace ?target_namespace }
+    OPTIONAL { ?target gac:targetPathPrefix ?target_path_prefix }
+    OPTIONAL { ?target gac:targetCopyrightHolder ?target_holder }
+  }
+  BIND(COALESCE(STR(?target_namespace), "AshGraphLaw") AS ?namespace)
+  BIND(COALESCE(STR(?target_path_prefix), "ash_graphlaw") AS ?path_prefix)
+  BIND(COALESCE(STR(?target_holder), "graphlaw contributors") AS ?copyright_holder)
+}
+ORDER BY ?op_order

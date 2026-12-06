@@ -1,0 +1,23 @@
+# MESSAGE: every library lists at least one CWE bit that is a CweBit node. The COUNT sub-select
+# always yields a row, so an empty Library family fires NO_LIBRARIES (anti-vacuity branch).
+PREFIX lsl: <https://fmam.dev/ns/langsec-library-cage#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?l) AS ?n) WHERE { ?l a lsl:Library } }
+    FILTER(?n = 0)
+    BIND("NO_LIBRARIES" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?l a lsl:Library .
+    FILTER NOT EXISTS { ?l lsl:cweBit ?b }
+    BIND("LIBRARY_WITHOUT_CWE_BIT" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  } UNION {
+    ?l a lsl:Library ; lsl:cweBit ?b .
+    FILTER NOT EXISTS { ?b a lsl:CweBit }
+    BIND("CWE_BIT_NOT_A_CWEBIT_NODE" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

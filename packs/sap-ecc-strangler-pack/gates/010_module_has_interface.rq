@@ -1,0 +1,18 @@
+# MESSAGE: every ECC module needs at least one interface. The COUNT sub-select always yields a
+# row, so an empty Module family fires MODULE_COUNT_ZERO (anti-vacuity). Any row is a refusal.
+PREFIX sap: <https://fmam.dev/ns/sap-ecc-strangler#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a sap:Module } }
+    FILTER(?n = 0)
+    BIND("MODULE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?m a sap:Module .
+    FILTER NOT EXISTS { ?m sap:hasInterface ?i }
+    BIND("MODULE_WITHOUT_INTERFACE" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

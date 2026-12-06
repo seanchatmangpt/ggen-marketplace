@@ -1,0 +1,41 @@
+# MESSAGE: mutant ids are unique and contiguous: id == "M" + zero-padded seq, seq unique and within 1..expectedMutants. Any row is a refusal.
+# Anti-vacuity: an empty Mutant family fires NO_MUTANTS.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:mutantId ?i ; mut:seq ?s }
+    BIND("MUTANT_ID_OR_SEQ_MISSING" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant ; mut:mutantId ?id ; mut:seq ?s .
+    FILTER(?id != IF(?s < 10, CONCAT("M0", STR(?s)), CONCAT("M", STR(?s))))
+    BIND("ID_SEQ_MISMATCH" AS ?violation)
+    BIND(CONCAT(?id, " seq=", STR(?s)) AS ?detail)
+  } UNION {
+    ?a a mut:Mutant ; mut:seq ?s .
+    ?b a mut:Mutant ; mut:seq ?s .
+    FILTER(STR(?a) < STR(?b))
+    BIND("SEQ_DUPLICATE" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?a a mut:Mutant ; mut:mutantId ?id .
+    ?b a mut:Mutant ; mut:mutantId ?id .
+    FILTER(STR(?a) < STR(?b))
+    BIND("ID_DUPLICATE" AS ?violation)
+    BIND(?id AS ?detail)
+  } UNION {
+    ?c a mut:Court ; mut:expectedMutants ?e .
+    ?m a mut:Mutant ; mut:seq ?s .
+    FILTER(?s < 1 || ?s > ?e)
+    BIND("SEQ_OUT_OF_RANGE" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mut:Mutant } }
+    FILTER(?n = 0)
+    BIND("NO_MUTANTS" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

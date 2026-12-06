@@ -1,0 +1,29 @@
+# MESSAGE: every AntibodyRule must reference exactly one HostileProbeCluster that exists, and
+# carries a ruleId. Any row is a refusal.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX ab: <https://fmam.dev/ns/airlock-antibody#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?r a ab:AntibodyRule .
+    FILTER NOT EXISTS { ?r ab:forCluster ?c }
+    BIND("RULE_WITHOUT_CLUSTER" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a ab:AntibodyRule ; ab:forCluster ?c .
+    FILTER NOT EXISTS { ?c a ab:HostileProbeCluster }
+    BIND("RULE_CLUSTER_UNDEFINED" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    { SELECT ?r (COUNT(DISTINCT ?c) AS ?k) WHERE { ?r a ab:AntibodyRule ; ab:forCluster ?c } GROUP BY ?r }
+    FILTER(?k > 1)
+    BIND("RULE_MULTIPLE_CLUSTERS" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a ab:AntibodyRule .
+    FILTER NOT EXISTS { ?r ab:ruleId ?id }
+    BIND("RULE_ID_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

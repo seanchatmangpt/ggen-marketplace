@@ -1,0 +1,36 @@
+# MESSAGE: exactly one CveUnlockDebtReport with a numeric cwe_unlock_mask baseline; reserved bits
+# (mask > 1023) refuse; the warranty route (R3) requires baseline == 0. The COUNT sub-select always
+# yields a row (anti-vacuity). Any row is a refusal.
+PREFIX schema: <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r dcterms:identifier "cve-unlock-debt-report" } }
+    FILTER(?n != 1)
+    BIND("CVE_REPORT_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r dcterms:identifier "cve-unlock-debt-report" .
+    FILTER NOT EXISTS {
+      ?r schema:additionalProperty ?pv .
+      ?pv schema:propertyID "cwe_unlock_mask" ; schema:value ?m .
+      FILTER(isNumeric(?m))
+    }
+    BIND("CWE_UNLOCK_MASK_BASELINE_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r dcterms:identifier "cve-unlock-debt-report" ; schema:additionalProperty ?pv .
+    ?pv schema:propertyID "cwe_unlock_mask" ; schema:value ?m .
+    FILTER(isNumeric(?m) && ?m > 1023)
+    BIND("CWE_UNLOCK_MASK_RESERVED_BITS" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?r dcterms:identifier "cve-unlock-debt-report" ; schema:additionalProperty ?pv .
+    ?pv schema:propertyID "cwe_unlock_mask" ; schema:value ?m .
+    FILTER(isNumeric(?m) && ?m != 0)
+    BIND("WARRANTY_BASELINE_MASK_NONZERO" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -102,16 +102,17 @@ gac:registryIdentityOnly a rdf:Property ;
 
 # The real GraphLaw capability registry (schema graphlaw.capability-registry/1), identity block
 # vendored verbatim from graphlaw registry/capability-registry.ttl (graphlaw 095ce07, emitted by
-# graphlaw-registry --print-ttl, graphlaw_version 26.10.28, abi_version 1, opCount 14,
+# graphlaw-registry --print-ttl, graphlaw_version 26.11.25, abi_version 1, opCount 14,
 # dialectCount 14). Identity-only: the population (ops, dialects, fields, models, limits,
 # coverage ledger) stays in qualification fixtures, so count/coverage-completeness gates are
 # scoped to populated registries.
 <https://graphlaw.dev/registry#registry> a gac:Registry ;
     gac:schemaId "graphlaw.capability-registry/1" ;
-    gac:graphlawVersion "26.10.28" ;
+    gac:graphlawVersion "26.11.25" ;
     gac:abiVersion 1 ;
     gac:surfaceBlake3 "blake3:da96e1375a76610b5d91aedb9b01d5ac0807b0f850ce4440628c37a3b96b9ee9" ;
-    gac:registryBlake3 "blake3:6e1103673508ade20f2276e93c7c948dd4f7c31689a25a325fac4a308856035d" ;
+    gac:receiptSurfaceBlake3 "blake3:8901820e9097d8fb17afde182dc30a5ac4b597662c9853e88c4e234747d365d9" ;
+    gac:registryBlake3 "blake3:5a0ca3cd5f8dba59392eac9f2feed93622e99bd74bc7f97216fcfdc22fda5acc" ;
     gac:opCount 14 ;
     gac:dialectCount 14 ;
     gac:registryIdentityOnly true .
@@ -373,6 +374,12 @@ gac:bindingLegacy a rdf:Property ;
     rdfs:domain gac:OpBinding ;
     rdfs:range xsd:boolean .
 
+gac:bindingOverrides a rdf:Property ;
+    rdfs:label "binding overrides" ;
+    rdfs:comment "True when the operation module carries hand-written overrides: the projection emits `use <namespace>.Capability.Extension, op: \"<op>\"` in that module." ;
+    rdfs:domain gac:OpBinding ;
+    rdfs:range xsd:boolean .
+
 # ---- Typed models (26.9.30) -------------------------------------------------------------------
 # Declarations only: model individuals come from the registry emitted by graphlaw-registry
 # (IRIs https://graphlaw.dev/registry#model/<Name>, .../model/<Name>/<field>, .../model-enum/<Name>).
@@ -481,6 +488,62 @@ gac:limitSource a rdf:Property ;
     rdfs:label "limit source" ;
     rdfs:comment "Engine source file (relative to the GraphLaw repository) that enforces the limit." ;
     rdfs:domain gac:Limit ;
+    rdfs:range xsd:string .
+
+gac:limitRefusalName a rdf:Property ;
+    rdfs:label "limit refusal name" ;
+    rdfs:comment "Optional: the refusal detail name the engine emits when the limit is exceeded (limit_meta.refusal_name); absent when the registry carries none." ;
+    rdfs:domain gac:Limit ;
+    rdfs:range xsd:string .
+
+gac:vocabErrorClass a rdf:Property ;
+    rdfs:label "vocabulary error class" ;
+    rdfs:comment "Deprecated, unused by the projection: the error class of a refusal kind is gac:errorClass on its gac:RefusalKindClass." ;
+    rdfs:domain gac:VocabularyEntry ;
+    rdfs:range xsd:string .
+
+gac:RefusalKindClass a rdfs:Class ;
+    rdfs:label "RefusalKindClass" ;
+    rdfs:comment "Error class fact for one refusal kind (registry refusal_kind_classes); required for every refusal_kinds vocabulary entry (gate 190)." .
+
+gac:refusalKindName a rdf:Property ;
+    rdfs:label "refusal kind name" ;
+    rdfs:comment "Refusal kind this class fact describes; equals a refusal_kinds vocabValue." ;
+    rdfs:domain gac:RefusalKindClass ;
+    rdfs:range xsd:string .
+
+gac:errorClass a rdf:Property ;
+    rdfs:label "error class" ;
+    rdfs:comment "Error class of the refusal kind (registry refusal_kind_classes[kind].error_class), for example invalid." ;
+    rdfs:domain gac:RefusalKindClass ;
+    rdfs:range xsd:string .
+
+gac:receiptSurfaceBlake3 a rdf:Property ;
+    rdfs:label "receipt surface digest" ;
+    rdfs:comment "blake3:<hex> over the canonical receipt surface document (registry receipt_surface_blake3); optional." ;
+    rdfs:domain gac:Registry ;
+    rdfs:range xsd:string .
+
+gac:ProjectionTarget a rdfs:Class ;
+    rdfs:label "ProjectionTarget" ;
+    rdfs:comment "Consumer-supplied fact declaring where the pack projects: Elixir root namespace, lib/ directory prefix and SPDX holder. At most one per graph; absent means AshGraphLaw / ash_graphlaw / graphlaw contributors." .
+
+gac:targetNamespace a rdf:Property ;
+    rdfs:label "target namespace" ;
+    rdfs:comment "Root Elixir module of the projection, e.g. GraphlawEx. GraphlawEx selects the Capability.call/2, Capability.Refusal and Telemetry.admit/3 surface; any other namespace selects call/2, Refusal and Telemetry.capability/3." ;
+    rdfs:domain gac:ProjectionTarget ;
+    rdfs:range xsd:string .
+
+gac:targetPathPrefix a rdf:Property ;
+    rdfs:label "target path prefix" ;
+    rdfs:comment "Directory under lib/ and telemetry app atom, e.g. graphlaw_ex." ;
+    rdfs:domain gac:ProjectionTarget ;
+    rdfs:range xsd:string .
+
+gac:targetCopyrightHolder a rdf:Property ;
+    rdfs:label "target copyright holder" ;
+    rdfs:comment "SPDX copyright holder written into generated headers." ;
+    rdfs:domain gac:ProjectionTarget ;
     rdfs:range xsd:string .
 
 gac:limitCount a rdf:Property ;

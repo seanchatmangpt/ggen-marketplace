@@ -1,0 +1,287 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix lsc: <https://fmam.dev/ns/langsec-cartridge#> .
+
+# This ontology is the source of truth for the 0x9F1AC402 cartridge contract.
+# Provenance only (not an equality claim): the hand-built reference crate was moved to
+# /Users/sac/langsec-moved-from-fmam/crates/langsec-cartridge (src/lib.rs, W03); it is not part of fmam.
+# Refusal code wire values follow fmam_abi::RefusalCode (0xE5xx).
+
+# ---------------------------------------------------------------- classes
+lsc:Cartridge a rdfs:Class ; rdfs:label "Cartridge" ;
+    rdfs:comment "The 0x9F1AC402 signed container contract. Exactly one instance." .
+lsc:Field a rdfs:Class ; rdfs:label "Field" ;
+    rdfs:comment "One region of the wire layout." .
+lsc:Constant a rdfs:Class ; rdfs:label "Constant" ;
+    rdfs:comment "A named constant of the contract." .
+lsc:RefusalCode a rdfs:Class ; rdfs:label "RefusalCode" ;
+    rdfs:comment "A 0xE5xx refusal code the cartridge may emit." .
+lsc:DecoderStep a rdfs:Class ; rdfs:label "DecoderStep" ;
+    rdfs:comment "One ordered step of Cartridge open(): parse, verify, prefilter, decode, lengthcheck, hashcheck." .
+lsc:BrotliPolicy a rdfs:Class ; rdfs:label "BrotliPolicy" ;
+    rdfs:comment "Brotli pre-filter policy applied before the decoder is entered." .
+lsc:Rule a rdfs:Class ; rdfs:label "Rule" ;
+    rdfs:comment "A refusal rule: a condition and the code it refuses with." .
+lsc:CageLayer a rdfs:Class ; rdfs:label "CageLayer" ;
+    rdfs:comment "One of the six defensive layers. Names are derived from the source structure." .
+
+# ---------------------------------------------------------------- properties
+lsc:name a rdf:Property ; rdfs:comment "Identifier (Rust const name, step name, layer name, field name)." .
+lsc:literal a rdf:Property ; rdfs:comment "Rust literal text of a constant." .
+lsc:rustType a rdf:Property ; rdfs:comment "Rust type of a constant." .
+lsc:inSource a rdf:Property ; rdfs:comment "true when lib.rs declares this constant; false when derived from a rule." .
+lsc:code a rdf:Property ; rdfs:comment "Refusal code as 0xE5xx text." .
+lsc:rustVariant a rdf:Property ; rdfs:comment "fmam_abi::RefusalCode variant name." .
+lsc:meaning a rdf:Property ; rdfs:comment "Exact meaning in the cartridge, per lib.rs header." .
+lsc:stepKind a rdf:Property ; rdfs:comment "parse | verify | prefilter | decode | lengthcheck | hashcheck." .
+lsc:stepOrder a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "1-based execution order in open()." .
+lsc:refusesWith a rdf:Property ; rdfs:comment "Refusal code a step or rule emits." .
+lsc:inLayer a rdf:Property ; rdfs:comment "Cage layer a step or rule belongs to." .
+lsc:payloadCap a rdf:Property ; rdfs:range xsd:integer .
+lsc:outCap a rdf:Property ; rdfs:range xsd:integer .
+lsc:outSliceBytes a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Static decoded-output slice size." .
+lsc:hashAlgorithm a rdf:Property .
+lsc:signatureAlgorithm a rdf:Property .
+lsc:maxWbits a rdf:Property ; rdfs:range xsd:integer .
+lsc:largeWindowBan a rdf:Property ; rdfs:range xsd:boolean ; rdfs:comment "RFC 9841 large-window marker refused." .
+lsc:endByte a rdf:Property ; rdfs:comment "Required final Brotli byte (text)." .
+lsc:extent a rdf:Property ; rdfs:comment "Byte extent of a field, text." .
+lsc:fieldOrder a rdf:Property ; rdfs:range xsd:integer .
+lsc:layerIndex a rdf:Property ; rdfs:range xsd:integer .
+lsc:ruleId a rdf:Property .
+lsc:reason a rdf:Property ; rdfs:comment "Verbatim reason string from lib.rs." .
+lsc:description a rdf:Property .
+lsc:offset a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Byte offset of a field from cartridge start." .
+lsc:length a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Fixed byte length of a field (absent for payload/footer: variable position or size from constants)." .
+lsc:endian a rdf:Property ; rdfs:comment "be | le | bytes." .
+lsc:baseHex a rdf:Property ; rdfs:comment "Hex of the field in the base (canonical empty-payload) header used by conformance vectors." .
+lsc:WbitsCase a rdfs:Class ; rdfs:comment "One ordered case of the Brotli first-byte WBITS law." .
+lsc:Vector a rdfs:Class ; rdfs:comment "A conformance vector: input and expected outcome, derived from the contract." .
+lsc:caseOrder a rdf:Property ; rdfs:range xsd:integer .
+lsc:when a rdf:Property ; rdfs:comment "Condition text over first byte f: bit0 = f & 1, n = (f >> 1) & 7, m = (f >> 4) & 7." .
+lsc:outcome a rdf:Property ; rdfs:comment "accept, or a ruleId that refuses." .
+lsc:wbits a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Window bits an accepted case yields, when fixed." .
+lsc:vectorKind a rdf:Property ; rdfs:comment "envelope_parse | brotli_prefilter | zstd_decode." .
+lsc:vectorId a rdf:Property .
+lsc:mutateOffset a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "envelope_parse: overwrite base envelope bytes at this offset." .
+lsc:mutateHex a rdf:Property .
+lsc:truncateTo a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "envelope_parse: truncate base envelope to this many bytes." .
+lsc:inputHex a rdf:Property ; rdfs:comment "brotli_prefilter / zstd_decode: payload bytes as hex (empty string = empty payload)." .
+lsc:expect a rdf:Property ; rdfs:comment "accept, or refuse (then lsc:expectRule is required)." .
+lsc:expectRule a rdf:Property ; rdfs:comment "Rule whose refusal the vector must produce." .
+lsc:expectOutLen a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "zstd_decode accept vectors: decoded length." .
+lsc:baseCodec a rdf:Property ; rdfs:range xsd:integer .
+lsc:baseSignatureFill a rdf:Property ; rdfs:comment "Hex byte repeated SIG_LEN times for the base envelope footer (structural vectors never verify it)." .
+
+# ---------------------------------------------------------------- cartridge
+lsc:cartridge a lsc:Cartridge ;
+    rdfs:label "0x9F1AC402 cartridge" ;
+    lsc:payloadCap 51200 ;
+    lsc:outCap 51200 ;
+    lsc:outSliceBytes 51200 ;
+    lsc:hashAlgorithm "BLAKE3" ;
+    lsc:signatureAlgorithm "ML-DSA-65" .
+
+# ---------------------------------------------------------------- wire layout
+lsc:field_magic a lsc:Field ; lsc:fieldOrder 1 ; lsc:name "magic" ; lsc:extent "0..4" ;
+    lsc:offset 0 ; lsc:length 4 ; lsc:endian "be" ; lsc:baseHex "9F1AC402" ;
+    rdfs:comment "0x9F1AC402, big-endian bytes 9F 1A C4 02." .
+lsc:field_version a lsc:Field ; lsc:fieldOrder 2 ; lsc:name "version" ; lsc:extent "4" ;
+    lsc:offset 4 ; lsc:length 1 ; lsc:endian "bytes" ; lsc:baseHex "01" ;
+    rdfs:comment "Version byte, 1." .
+lsc:field_codec a lsc:Field ; lsc:fieldOrder 3 ; lsc:name "codec" ; lsc:extent "5" ;
+    lsc:offset 5 ; lsc:length 1 ; lsc:endian "bytes" ; lsc:baseHex "01" ;
+    rdfs:comment "1 = Brotli, 2 = Zstd." .
+lsc:field_reserved a lsc:Field ; lsc:fieldOrder 4 ; lsc:name "reserved" ; lsc:extent "6..8" ;
+    lsc:offset 6 ; lsc:length 2 ; lsc:endian "bytes" ; lsc:baseHex "0000" ;
+    rdfs:comment "Must be zero." .
+lsc:field_payload_len a lsc:Field ; lsc:fieldOrder 5 ; lsc:name "payload_len" ; lsc:extent "8..12" ;
+    lsc:offset 8 ; lsc:length 4 ; lsc:endian "le" ; lsc:baseHex "00000000" ;
+    rdfs:comment "Little-endian u32, at most 51,200." .
+lsc:field_out_len a lsc:Field ; lsc:fieldOrder 6 ; lsc:name "out_len" ; lsc:extent "12..16" ;
+    lsc:offset 12 ; lsc:length 4 ; lsc:endian "le" ; lsc:baseHex "00000000" ;
+    rdfs:comment "Little-endian u32, at most 51,200." .
+lsc:field_ontology_hash a lsc:Field ; lsc:fieldOrder 7 ; lsc:name "ontology_hash" ; lsc:extent "16..48" ;
+    lsc:offset 16 ; lsc:length 32 ; lsc:endian "bytes" ;
+    lsc:baseHex "0000000000000000000000000000000000000000000000000000000000000000" ;
+    rdfs:comment "BLAKE3 of the decoded output." .
+lsc:field_payload a lsc:Field ; lsc:fieldOrder 8 ; lsc:name "payload" ; lsc:extent "48..48+payload_len" ;
+    lsc:offset 48 ; lsc:endian "bytes" ;
+    rdfs:comment "Compressed payload." .
+lsc:field_footer a lsc:Field ; lsc:fieldOrder 9 ; lsc:name "footer" ; lsc:extent "last 3309 bytes" ;
+    lsc:endian "bytes" ;
+    rdfs:comment "ML-DSA-65 signature over header || payload." .
+
+# ---------------------------------------------------------------- constants
+lsc:const_MAGIC a lsc:Constant ; lsc:name "MAGIC" ; lsc:rustType "u32" ; lsc:literal "0x9F1A_C402" ; lsc:inSource true ;
+    rdfs:comment "Cartridge magic." .
+lsc:const_VERSION a lsc:Constant ; lsc:name "VERSION" ; lsc:rustType "u8" ; lsc:literal "1" ; lsc:inSource true ;
+    rdfs:comment "Container version." .
+lsc:const_HEADER_LEN a lsc:Constant ; lsc:name "HEADER_LEN" ; lsc:rustType "usize" ; lsc:literal "48" ; lsc:inSource true ;
+    rdfs:comment "Header length in bytes." .
+lsc:const_SIG_LEN a lsc:Constant ; lsc:name "SIG_LEN" ; lsc:rustType "usize" ; lsc:literal "3309" ; lsc:inSource true ;
+    rdfs:comment "ML-DSA-65 signature size (FIPS 204)." .
+lsc:const_VK_LEN a lsc:Constant ; lsc:name "VK_LEN" ; lsc:rustType "usize" ; lsc:literal "1952" ; lsc:inSource true ;
+    rdfs:comment "ML-DSA-65 verifying key size (FIPS 204)." .
+lsc:const_CAP a lsc:Constant ; lsc:name "CAP" ; lsc:rustType "usize" ; lsc:literal "51_200" ; lsc:inSource true ;
+    rdfs:comment "Hard cap for payload and decoded output, 50 KiB; also the static output slice size." .
+lsc:const_CODEC_BROTLI a lsc:Constant ; lsc:name "CODEC_BROTLI" ; lsc:rustType "u8" ; lsc:literal "1" ; lsc:inSource true ;
+    rdfs:comment "Codec byte for Brotli." .
+lsc:const_CODEC_ZSTD a lsc:Constant ; lsc:name "CODEC_ZSTD" ; lsc:rustType "u8" ; lsc:literal "2" ; lsc:inSource true ;
+    rdfs:comment "Codec byte for Zstd." .
+lsc:const_BROTLI_MAX_WBITS a lsc:Constant ; lsc:name "BROTLI_MAX_WBITS" ; lsc:rustType "u8" ; lsc:literal "16" ; lsc:inSource false ;
+    rdfs:comment "Largest accepted Brotli WBITS (brotli_prefilter); WBITS 17 and above refused." .
+lsc:const_BROTLI_END_BYTE a lsc:Constant ; lsc:name "BROTLI_END_BYTE" ; lsc:rustType "u8" ; lsc:literal "0x03" ; lsc:inSource false ;
+    rdfs:comment "Required final Brotli byte: ISLAST=1, ISLASTEMPTY=1, six zero padding bits." .
+
+# ---------------------------------------------------------------- brotli policy
+lsc:brotliPolicy a lsc:BrotliPolicy ;
+    lsc:maxWbits 16 ;
+    lsc:largeWindowBan true ;
+    lsc:endByte "0x03" ;
+    rdfs:comment "RFC 7932 sec 9.1 WBITS decode; only WBITS <= 16 passes; RFC 9841 large-window marker refused." .
+
+# ---------------------------------------------------------------- refusal codes (cartridge subset)
+lsc:code_E502 a lsc:RefusalCode ; lsc:code "0xE502" ; lsc:name "REFUSED_BAD_ENVELOPE" ; lsc:rustVariant "RefusedBadEnvelope" ;
+    lsc:meaning "malformed, over-cap, large-window, bad end byte or bad padding" .
+lsc:code_E503 a lsc:RefusalCode ; lsc:code "0xE503" ; lsc:name "REFUSED_WITNESS_INVALID" ; lsc:rustVariant "RefusedWitnessInvalid" ;
+    lsc:meaning "footer not authentic" .
+lsc:code_E504 a lsc:RefusalCode ; lsc:code "0xE504" ; lsc:name "REFUSED_CAPACITY" ; lsc:rustVariant "RefusedCapacity" ;
+    lsc:meaning "decoded output over the static slice" .
+lsc:code_E505 a lsc:RefusalCode ; lsc:code "0xE505" ; lsc:name "REFUSED_UNSUPPORTED_DIALECT" ; lsc:rustVariant "RefusedUnsupportedDialect" ;
+    lsc:meaning "unsupported zstd feature" .
+lsc:code_E508 a lsc:RefusalCode ; lsc:code "0xE508" ; lsc:name "REFUSED_EXECUTION_ERROR" ; lsc:rustVariant "RefusedExecutionError" ;
+    lsc:meaning "decoder execution error" .
+lsc:code_E50A a lsc:RefusalCode ; lsc:code "0xE50A" ; lsc:name "REFUSED_QUARANTINE" ; lsc:rustVariant "RefusedQuarantine" ;
+    lsc:meaning "BLAKE3 != ontology_hash (quarantine)" .
+
+# ---------------------------------------------------------------- cage layers
+lsc:layer_1 a lsc:CageLayer ; lsc:layerIndex 1 ; lsc:name "ENVELOPE_PARSE" ;
+    rdfs:comment "Structural parse only: magic, version, codec, reserved, exact length. No crypto, no decode." .
+lsc:layer_2 a lsc:CageLayer ; lsc:layerIndex 2 ; lsc:name "CAP_FENCE" ;
+    rdfs:comment "payload_len and out_len at most 51,200 B, checked before any further work." .
+lsc:layer_3 a lsc:CageLayer ; lsc:layerIndex 3 ; lsc:name "SIGNATURE_GATE" ;
+    rdfs:comment "ML-DSA-65 footer verified over header || payload before any decoder is entered." .
+lsc:layer_4 a lsc:CageLayer ; lsc:layerIndex 4 ; lsc:name "STREAM_PREFILTER" ;
+    rdfs:comment "Brotli WBITS, large-window, end-byte and padding pre-filter; bounded zstd subset header checks." .
+lsc:layer_5 a lsc:CageLayer ; lsc:layerIndex 5 ; lsc:name "STATIC_SLICE_DECODE" ;
+    rdfs:comment "Decode into the static 51,200 B slice; overflow and decoder faults are typed refusals." .
+lsc:layer_6 a lsc:CageLayer ; lsc:layerIndex 6 ; lsc:name "HASH_QUARANTINE" ;
+    rdfs:comment "BLAKE3 of decoded output must equal ontology_hash, else quarantine." .
+
+# ---------------------------------------------------------------- decoder steps (open() order)
+lsc:step_parse a lsc:DecoderStep ; lsc:name "parse" ; lsc:stepKind "parse" ; lsc:stepOrder 1 ;
+    lsc:inLayer lsc:layer_1 ; lsc:refusesWith lsc:code_E502 .
+lsc:step_verify a lsc:DecoderStep ; lsc:name "verify_footer" ; lsc:stepKind "verify" ; lsc:stepOrder 2 ;
+    lsc:inLayer lsc:layer_3 ; lsc:refusesWith lsc:code_E503 .
+lsc:step_prefilter a lsc:DecoderStep ; lsc:name "brotli_prefilter" ; lsc:stepKind "prefilter" ; lsc:stepOrder 3 ;
+    lsc:inLayer lsc:layer_4 ; lsc:refusesWith lsc:code_E502 .
+lsc:step_decode a lsc:DecoderStep ; lsc:name "caged_decode" ; lsc:stepKind "decode" ; lsc:stepOrder 4 ;
+    lsc:inLayer lsc:layer_5 ; lsc:refusesWith lsc:code_E504 , lsc:code_E505 , lsc:code_E508 .
+lsc:step_lengthcheck a lsc:DecoderStep ; lsc:name "out_len_check" ; lsc:stepKind "lengthcheck" ; lsc:stepOrder 5 ;
+    lsc:inLayer lsc:layer_5 ; lsc:refusesWith lsc:code_E502 .
+lsc:step_hashcheck a lsc:DecoderStep ; lsc:name "blake3_ontology_hash" ; lsc:stepKind "hashcheck" ; lsc:stepOrder 6 ;
+    lsc:inLayer lsc:layer_6 ; lsc:refusesWith lsc:code_E50A .
+
+# ---------------------------------------------------------------- refusal rules (reasons copied from lib.rs strings)
+# R35/R36 are producer-side encoder refusals; R22 is producer-side seal(); R06 text is shared with seal().
+lsc:rule_short_header a lsc:Rule ; lsc:ruleId "R01" ; lsc:reason "short header" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_1 .
+lsc:rule_bad_magic a lsc:Rule ; lsc:ruleId "R02" ; lsc:reason "bad magic" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_1 .
+lsc:rule_bad_version a lsc:Rule ; lsc:ruleId "R03" ; lsc:reason "bad version" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_1 .
+lsc:rule_unknown_codec a lsc:Rule ; lsc:ruleId "R04" ; lsc:reason "unknown codec" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_1 .
+lsc:rule_reserved a lsc:Rule ; lsc:ruleId "R05" ; lsc:reason "reserved bytes non-zero" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_1 .
+lsc:rule_payload_cap a lsc:Rule ; lsc:ruleId "R06" ; lsc:reason "payload over 51,200 B cap" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_2 .
+lsc:rule_out_cap a lsc:Rule ; lsc:ruleId "R07" ; lsc:reason "out_len over 51,200 B cap" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_2 .
+lsc:rule_length a lsc:Rule ; lsc:ruleId "R08" ; lsc:reason "length mismatch" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_1 .
+lsc:rule_footer a lsc:Rule ; lsc:ruleId "R09" ; lsc:reason "footer not authentic" ; lsc:refusesWith lsc:code_E503 ; lsc:inLayer lsc:layer_3 .
+lsc:rule_wbits_gt17 a lsc:Rule ; lsc:ruleId "R10a" ; lsc:reason "brotli WBITS > 17" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_wbits_17 a lsc:Rule ; lsc:ruleId "R10b" ; lsc:reason "brotli WBITS 17" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_large_window a lsc:Rule ; lsc:ruleId "R11" ; lsc:reason "brotli RFC 9841 large-window refused" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_padding a lsc:Rule ; lsc:ruleId "R12" ; lsc:reason "brotli non-zero alignment padding" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_end_byte a lsc:Rule ; lsc:ruleId "R13" ; lsc:reason "brotli missing 0x03 end byte" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_dict a lsc:Rule ; lsc:ruleId "R14a" ; lsc:reason "zstd dictionary id" ; lsc:refusesWith lsc:code_E505 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_checksum a lsc:Rule ; lsc:ruleId "R14b" ; lsc:reason "zstd content checksum" ; lsc:refusesWith lsc:code_E505 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_compressed a lsc:Rule ; lsc:ruleId "R14c" ; lsc:reason "zstd compressed block" ; lsc:refusesWith lsc:code_E505 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_slice a lsc:Rule ; lsc:ruleId "R15" ; lsc:reason "decoded output over 51,200 B" ; lsc:refusesWith lsc:code_E504 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_exec a lsc:Rule ; lsc:ruleId "R16" ; lsc:reason "brotli decode error" ; lsc:refusesWith lsc:code_E508 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_outlen a lsc:Rule ; lsc:ruleId "R17" ; lsc:reason "decoded length != out_len" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_hash a lsc:Rule ; lsc:ruleId "R18" ; lsc:reason "BLAKE3 != ontology_hash" ; lsc:refusesWith lsc:code_E50A ; lsc:inLayer lsc:layer_6 .
+
+# Rules below were added from lib.rs refusal sites not covered by R01..R18.
+lsc:rule_brotli_empty a lsc:Rule ; lsc:ruleId "R19" ; lsc:reason "empty brotli stream" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_vk_len a lsc:Rule ; lsc:ruleId "R20" ; lsc:reason "bad verifying key length" ; lsc:refusesWith lsc:code_E503 ; lsc:inLayer lsc:layer_3 .
+lsc:rule_zstd_cap a lsc:Rule ; lsc:ruleId "R21" ; lsc:reason "zstd output over cap" ; lsc:refusesWith lsc:code_E504 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_sign_failed a lsc:Rule ; lsc:ruleId "R22" ; lsc:reason "signing failed" ; lsc:refusesWith lsc:code_E508 ; lsc:inLayer lsc:layer_3 .
+lsc:rule_zstd_magic a lsc:Rule ; lsc:ruleId "R23" ; lsc:reason "bad zstd magic" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_reserved a lsc:Rule ; lsc:ruleId "R24" ; lsc:reason "zstd reserved descriptor bits" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_window a lsc:Rule ; lsc:ruleId "R25" ; lsc:reason "zstd window descriptor refused (single-segment only)" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_fcs8 a lsc:Rule ; lsc:ruleId "R26" ; lsc:reason "zstd 8-byte content size over cap" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_trunc_hdr a lsc:Rule ; lsc:ruleId "R27" ; lsc:reason "zstd truncated header" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_fcs_cap a lsc:Rule ; lsc:ruleId "R28" ; lsc:reason "zstd content size over 51,200 B cap" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_4 .
+lsc:rule_zstd_trunc_bh a lsc:Rule ; lsc:ruleId "R29" ; lsc:reason "zstd truncated block header" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_zstd_trunc_raw a lsc:Rule ; lsc:ruleId "R30" ; lsc:reason "zstd truncated raw block" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_zstd_trunc_rle a lsc:Rule ; lsc:ruleId "R31" ; lsc:reason "zstd truncated rle block" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_zstd_block_type a lsc:Rule ; lsc:ruleId "R32" ; lsc:reason "zstd reserved block type" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_zstd_trailing a lsc:Rule ; lsc:ruleId "R33" ; lsc:reason "zstd trailing bytes" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_zstd_fcs_mismatch a lsc:Rule ; lsc:ruleId "R34" ; lsc:reason "zstd content size mismatch" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_5 .
+lsc:rule_brotli_store_range a lsc:Rule ; lsc:ruleId "R35" ; lsc:reason "brotli store length out of range" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_1 .
+lsc:rule_zstd_raw_cap a lsc:Rule ; lsc:ruleId "R36" ; lsc:reason "zstd raw length over cap" ; lsc:refusesWith lsc:code_E502 ; lsc:inLayer lsc:layer_2 .
+
+# ---------------------------------------------------------------- extra constants (derived)
+lsc:const_ZSTD_MAGIC a lsc:Constant ; lsc:name "ZSTD_MAGIC" ; lsc:rustType "[u8; 4]" ; lsc:literal "[0x28, 0xB5, 0x2F, 0xFD]" ; lsc:inSource false ;
+    rdfs:comment "Zstd frame magic expected by the bounded zstd subset." .
+
+# ---------------------------------------------------------------- base envelope for structural vectors
+lsc:cartridge lsc:baseCodec 1 ; lsc:baseSignatureFill "00" .
+
+# ---------------------------------------------------------------- brotli first-byte WBITS law (ordered)
+# f = first payload byte. Only WBITS <= 16 is accepted; the final byte law is lsc:brotliPolicy lsc:endByte.
+lsc:wbits_1 a lsc:WbitsCase ; lsc:caseOrder 1 ; lsc:when "bit0 == 0" ; lsc:outcome "accept" ; lsc:wbits 16 .
+lsc:wbits_2 a lsc:WbitsCase ; lsc:caseOrder 2 ; lsc:when "bit0 == 1 and n != 0" ; lsc:outcome "R10a" .
+lsc:wbits_3 a lsc:WbitsCase ; lsc:caseOrder 3 ; lsc:when "bit0 == 1 and n == 0 and m == 0" ; lsc:outcome "R10b" .
+lsc:wbits_4 a lsc:WbitsCase ; lsc:caseOrder 4 ; lsc:when "bit0 == 1 and n == 0 and m == 1" ; lsc:outcome "R11" .
+lsc:wbits_5 a lsc:WbitsCase ; lsc:caseOrder 5 ; lsc:when "bit0 == 1 and n == 0 and m in 2..7 (WBITS 8+m)" ; lsc:outcome "accept" .
+
+# ---------------------------------------------------------------- conformance vectors
+# envelope_parse: base envelope = concatenated field baseHex values (fieldOrder 1..7), then SIG_LEN bytes of
+# baseSignatureFill (payload_len = 0). Structural parse only: no signature check, no decode.
+lsc:vec_env_base a lsc:Vector ; lsc:vectorId "V-ENV-OK" ; lsc:vectorKind "envelope_parse" ; lsc:expect "accept" .
+lsc:vec_env_short a lsc:Vector ; lsc:vectorId "V-ENV-R01" ; lsc:vectorKind "envelope_parse" ; lsc:truncateTo 47 ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_short_header .
+lsc:vec_env_magic a lsc:Vector ; lsc:vectorId "V-ENV-R02" ; lsc:vectorKind "envelope_parse" ; lsc:mutateOffset 0 ; lsc:mutateHex "00" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_bad_magic .
+lsc:vec_env_version a lsc:Vector ; lsc:vectorId "V-ENV-R03" ; lsc:vectorKind "envelope_parse" ; lsc:mutateOffset 4 ; lsc:mutateHex "02" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_bad_version .
+lsc:vec_env_codec a lsc:Vector ; lsc:vectorId "V-ENV-R04" ; lsc:vectorKind "envelope_parse" ; lsc:mutateOffset 5 ; lsc:mutateHex "03" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_unknown_codec .
+lsc:vec_env_reserved a lsc:Vector ; lsc:vectorId "V-ENV-R05" ; lsc:vectorKind "envelope_parse" ; lsc:mutateOffset 6 ; lsc:mutateHex "01" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_reserved .
+lsc:vec_env_paycap a lsc:Vector ; lsc:vectorId "V-ENV-R06" ; lsc:vectorKind "envelope_parse" ; lsc:mutateOffset 8 ; lsc:mutateHex "01C80000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_payload_cap .
+lsc:vec_env_outcap a lsc:Vector ; lsc:vectorId "V-ENV-R07" ; lsc:vectorKind "envelope_parse" ; lsc:mutateOffset 12 ; lsc:mutateHex "01C80000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_out_cap .
+lsc:vec_env_length a lsc:Vector ; lsc:vectorId "V-ENV-R08" ; lsc:vectorKind "envelope_parse" ; lsc:truncateTo 3356 ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_length .
+
+# brotli_prefilter: inputHex is the whole payload; refusals come from the pre-filter alone.
+lsc:vec_br_ok16 a lsc:Vector ; lsc:vectorId "V-BR-OK-16" ; lsc:vectorKind "brotli_prefilter" ; lsc:inputHex "0003" ; lsc:expect "accept" .
+lsc:vec_br_ok10 a lsc:Vector ; lsc:vectorId "V-BR-OK-10" ; lsc:vectorKind "brotli_prefilter" ; lsc:inputHex "2103" ; lsc:expect "accept" .
+lsc:vec_br_r10a a lsc:Vector ; lsc:vectorId "V-BR-R10a" ; lsc:vectorKind "brotli_prefilter" ; lsc:inputHex "0303" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_wbits_gt17 .
+lsc:vec_br_r10b a lsc:Vector ; lsc:vectorId "V-BR-R10b" ; lsc:vectorKind "brotli_prefilter" ; lsc:inputHex "0103" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_wbits_17 .
+lsc:vec_br_r11 a lsc:Vector ; lsc:vectorId "V-BR-R11" ; lsc:vectorKind "brotli_prefilter" ; lsc:inputHex "1103" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_large_window .
+lsc:vec_br_r12 a lsc:Vector ; lsc:vectorId "V-BR-R12" ; lsc:vectorKind "brotli_prefilter" ; lsc:inputHex "000B" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_padding .
+lsc:vec_br_r13 a lsc:Vector ; lsc:vectorId "V-BR-R13" ; lsc:vectorKind "brotli_prefilter" ; lsc:inputHex "0002" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_end_byte .
+lsc:vec_br_r19 a lsc:Vector ; lsc:vectorId "V-BR-R19" ; lsc:vectorKind "brotli_prefilter" ; lsc:inputHex "" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_brotli_empty .
+
+# zstd_decode: inputHex is the whole payload (bounded subset: single-segment, raw/RLE blocks).
+lsc:vec_zs_ok_empty a lsc:Vector ; lsc:vectorId "V-ZS-OK-EMPTY" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2000010000" ; lsc:expect "accept" ; lsc:expectOutLen 0 .
+lsc:vec_zs_ok_a a lsc:Vector ; lsc:vectorId "V-ZS-OK-A" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD200109000041" ; lsc:expect "accept" ; lsc:expectOutLen 1 .
+lsc:vec_zs_r23 a lsc:Vector ; lsc:vectorId "V-ZS-R23" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "00B52FFD2000010000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_magic .
+lsc:vec_zs_r24 a lsc:Vector ; lsc:vectorId "V-ZS-R24" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2800010000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_reserved .
+lsc:vec_zs_r14a a lsc:Vector ; lsc:vectorId "V-ZS-R14a" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2100010000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_dict .
+lsc:vec_zs_r14b a lsc:Vector ; lsc:vectorId "V-ZS-R14b" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2400010000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_checksum .
+lsc:vec_zs_r25 a lsc:Vector ; lsc:vectorId "V-ZS-R25" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD0000010000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_window .
+lsc:vec_zs_r26 a lsc:Vector ; lsc:vectorId "V-ZS-R26" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFDE000010000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_fcs8 .
+lsc:vec_zs_r27 a lsc:Vector ; lsc:vectorId "V-ZS-R27" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD6000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_trunc_hdr .
+lsc:vec_zs_r28 a lsc:Vector ; lsc:vectorId "V-ZS-R28" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFDA001C80000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_fcs_cap .
+lsc:vec_zs_r14c a lsc:Vector ; lsc:vectorId "V-ZS-R14c" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2000050000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_compressed .
+lsc:vec_zs_r32 a lsc:Vector ; lsc:vectorId "V-ZS-R32" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2000070000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_block_type .
+lsc:vec_zs_r29 a lsc:Vector ; lsc:vectorId "V-ZS-R29" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD20000100" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_trunc_bh .
+lsc:vec_zs_r30 a lsc:Vector ; lsc:vectorId "V-ZS-R30" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD200211000041" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_trunc_raw .
+lsc:vec_zs_r31 a lsc:Vector ; lsc:vectorId "V-ZS-R31" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD20010B0000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_trunc_rle .
+lsc:vec_zs_r33 a lsc:Vector ; lsc:vectorId "V-ZS-R33" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2000010000FF" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_trailing .
+lsc:vec_zs_r34 a lsc:Vector ; lsc:vectorId "V-ZS-R34" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2001010000" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_fcs_mismatch .
+lsc:vec_zs_r21 a lsc:Vector ; lsc:vectorId "V-ZS-R21" ; lsc:vectorKind "zstd_decode" ; lsc:inputHex "28B52FFD2000094006" ; lsc:expect "refuse" ; lsc:expectRule lsc:rule_zstd_cap .

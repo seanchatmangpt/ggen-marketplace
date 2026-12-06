@@ -1,0 +1,36 @@
+# MESSAGE: every PrivateOffer carries the inputs the three templates select: marketplace (azure or
+# aws), provider, commitProgram, an xsd:integer flatRateUsdCents when present, and a settlement
+# clock with a repeatFrequency. A missing input makes a template silently drop the offer row. Any
+# row is a refusal.
+PREFIX meo: <https://fmam.dev/ns/macc-edp-offer#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:marketplace ?m . FILTER(?m IN ("azure", "aws")) }
+    BIND("MARKETPLACE_MISSING_OR_UNKNOWN" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:provider ?p }
+    BIND("PROVIDER_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:commitProgram ?p }
+    BIND("COMMIT_PROGRAM_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:flatRateUsdCents ?c .
+    FILTER(datatype(?c) != xsd:integer)
+    BIND("FLAT_RATE_NOT_INTEGER" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:settlementClock ?k .
+    FILTER NOT EXISTS { ?k meo:repeatFrequency ?f }
+    BIND("SETTLEMENT_CADENCE_MISSING" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

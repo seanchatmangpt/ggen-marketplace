@@ -1,0 +1,34 @@
+# MESSAGE: every Endpoint declares a non-empty auth scheme, a method and a path template
+# (public JWKS routes declare none_public explicitly; silence is a refusal). The COUNT
+# sub-select fires AUTH_ENDPOINT_COUNT_ZERO on an empty family (anti-vacuity). Any row is a refusal.
+PREFIX cbs: <https://fmam.dev/ns/cloud-bi-shim#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?e) AS ?n) WHERE { ?e a cbs:Endpoint } }
+    FILTER(?n = 0)
+    BIND("AUTH_ENDPOINT_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint .
+    FILTER NOT EXISTS { ?e cbs:authScheme ?a }
+    BIND("ENDPOINT_WITHOUT_AUTH" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint ; cbs:authScheme ?a .
+    FILTER(STRLEN(STR(?a)) = 0)
+    BIND("ENDPOINT_EMPTY_AUTH" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint .
+    FILTER NOT EXISTS { ?e cbs:method ?m }
+    BIND("ENDPOINT_WITHOUT_METHOD" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint .
+    FILTER NOT EXISTS { ?e cbs:pathTemplate ?p }
+    BIND("ENDPOINT_WITHOUT_PATH" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

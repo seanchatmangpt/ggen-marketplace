@@ -1,0 +1,24 @@
+# MESSAGE: exactly three forbidden keys; every scanner adapter lists every one; every forbidden key
+# has a refuse falsifier vector. Any row is a refusal.
+PREFIX lsa: <https://fmam.dev/ns/langsec-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?k) AS ?n) WHERE { ?k a lsa:ForbiddenKey } }
+    FILTER(?n != 3)
+    BIND("FORBIDDEN_KEY_COUNT_NOT_3" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?a a lsa:Adapter ; lsa:scanner true .
+    ?k a lsa:ForbiddenKey .
+    FILTER NOT EXISTS { ?a lsa:listsKey ?k }
+    BIND("ADAPTER_MISSING_FORBIDDEN_KEY" AS ?violation)
+    BIND(CONCAT(STR(?a), " ", STR(?k)) AS ?detail)
+  } UNION {
+    ?k a lsa:ForbiddenKey .
+    FILTER NOT EXISTS { ?v a lsa:Vector ; lsa:falsifiesKey ?k ; lsa:expect "refuse" }
+    BIND("FORBIDDEN_KEY_NO_FALSIFIER" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

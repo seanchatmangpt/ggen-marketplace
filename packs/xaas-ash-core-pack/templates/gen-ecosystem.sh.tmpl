@@ -22,10 +22,30 @@ set -euo pipefail
 echo "=== XaaS real package catalog (ggen-generated): $(date) ==="
 echo "=== {{ results | length }} real packages selected from the 131-entry catalog ==="
 
+_chk() {
+  case "$1" in
+    *[!A-Za-z0-9_.]*|'') echo "REFUSED: unsafe RDF-derived word" >&2; exit 1 ;;
+  esac
+}
+
+# Validation block: every RDF-derived word is checked BEFORE any command runs.
+{% for row in results %}
+{% if row["alreadyInstalled"] == false %}
+{%- set hp = row["hexPackage"] | replace(from="'", to="'\''") %}
+_chk '{{ hp }}'
+{% endif %}
+{% endfor %}
+
 {% for row in results %}
 {% if row["alreadyInstalled"] == true %}# already in xaas-ash-build-ecosystem.sh -- shown for catalog completeness, not re-installed here{% endif %}
-{% if row["alreadyInstalled"] == false %}# real org: {{ row["realOrg"] }}{% if row["orgVerified"] == false %} (not independently re-verified this session){% endif %}{% if row["description"] %} -- {{ row["description"] }}{% endif %}
-mix igniter.install {{ row["hexPackage"] }} --yes
+{% if row["alreadyInstalled"] == false %}
+{%- set hp = row["hexPackage"] | replace(from="'", to="'\''") %}
+{#- json_encode yields one quoted line: real CR/LF become the two-char escapes -#}
+{%- set orgq = row["realOrg"] | json_encode() %}
+{%- set descq = row["description"] | default(value="") | json_encode() %}
+# real org: {{ orgq }}{% if row["orgVerified"] == false %} (not independently re-verified this session){% endif %}{% if row["description"] | default(value="") %} -- {{ descq }}{% endif %}
+
+mix igniter.install '{{ hp }}' --yes
 {% endif %}
 {% endfor %}
 

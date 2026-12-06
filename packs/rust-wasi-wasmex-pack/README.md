@@ -21,6 +21,19 @@ Coordinates both sides of the WebAssembly execution seam:
 3. **End-to-End Test Court:**
    - Parameterized test asserting round-trip execution, memory reclamation over 100 consecutive calls, malformed input rejection, and watchdog timeout handling.
 
+## Panic policy (panic=abort, trap-as-crash)
+
+The guest profile sets `panic = "abort"`: any Rust panic inside the guest becomes a wasm trap,
+which the host observes as a crashed instance (typed `%Refusal{}` from the Wasmex call, instance
+discarded), never an unwinding error envelope. Request/response paths in the emitted
+`templates/abi/ffi.rs.tmpl` therefore carry no `.expect(` / `.unwrap(` on caller-influenced
+state: unknown, already-freed, or wrong-length buffer keys return typed `Reject::Unknown` /
+`Reject::Len`, rendered as the fail-closed unknown-buffer envelope (this includes the
+`map.remove(&key)` path in the take/consume helper). The only `.expect(` left in the template
+is inside the `#[cfg(test)]` module (`call_consumes_the_request_once`), which is not part of the
+shipped wasm. A trap means an emitted-code invariant was violated (a bug), not a
+request error; hosts must treat it as a crash and restart the instance.
+
 ## Queries
 
 - `queries/registry.rq` — single-row aggregate of scalar module facts, consumed by

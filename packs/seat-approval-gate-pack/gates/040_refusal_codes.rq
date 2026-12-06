@@ -1,0 +1,63 @@
+# MESSAGE: every refusesWith target is a defined sap:RefusalCode carrying code text and meaning,
+# within the approval-gate set {0xE501,0xE502,0xE503,0xE50A} (fmam-abi RefusalCode values), the
+# four verifier keys UNKNOWN_OP, BAD_ENVELOPE, WITNESS_INVALID, QUARANTINE all exist (anti-vacuity
+# branch: an empty family fires REQUIRED_REFUSAL_KEY_MISSING), and every CheckStep refuses.
+# Steps burned_or_revoked and seat_known must exist, burned_or_revoked must refuse with QUARANTINE
+# (passkey.rs:203-204, :212-213 -> E50A) and be ordered strictly before seat_known (E503, :206-207).
+PREFIX sap: <https://fmam.dev/ns/seat-approval#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    VALUES ?key { "UNKNOWN_OP" "BAD_ENVELOPE" "WITNESS_INVALID" "QUARANTINE" }
+    FILTER NOT EXISTS { ?r a sap:RefusalCode ; sap:key ?key }
+    BIND("REQUIRED_REFUSAL_KEY_MISSING" AS ?violation)
+    BIND(STR(?key) AS ?detail)
+  } UNION {
+    ?x sap:refusesWith ?r .
+    FILTER NOT EXISTS { ?r a sap:RefusalCode }
+    BIND("UNDEFINED_REFUSAL_CODE" AS ?violation)
+    BIND(CONCAT(STR(?x), " -> ", STR(?r)) AS ?detail)
+  } UNION {
+    ?r a sap:RefusalCode .
+    FILTER NOT EXISTS { ?r sap:code ?c }
+    BIND("REFUSAL_CODE_WITHOUT_CODE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sap:RefusalCode .
+    FILTER NOT EXISTS { ?r sap:meaning ?m }
+    BIND("REFUSAL_CODE_WITHOUT_MEANING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sap:RefusalCode .
+    FILTER NOT EXISTS { ?r sap:key ?k }
+    BIND("REFUSAL_CODE_WITHOUT_KEY" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sap:RefusalCode ; sap:code ?c .
+    FILTER(!(STR(?c) IN ("0xE501", "0xE502", "0xE503", "0xE50A")))
+    BIND("REFUSAL_CODE_OUTSIDE_GATE_SET" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?s a sap:CheckStep .
+    FILTER NOT EXISTS { ?s sap:refusesWith ?r }
+    BIND("STEP_WITHOUT_REFUSAL_CODE" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    VALUES ?need { "burned_or_revoked" "seat_known" }
+    FILTER NOT EXISTS { ?s a sap:CheckStep ; sap:stepName ?need }
+    BIND("REQUIRED_STEP_MISSING" AS ?violation)
+    BIND(STR(?need) AS ?detail)
+  } UNION {
+    ?s a sap:CheckStep ; sap:stepName "burned_or_revoked" ; sap:refusesWith ?r .
+    FILTER NOT EXISTS { ?r sap:key "QUARANTINE" }
+    BIND("BURNED_OR_REVOKED_NOT_QUARANTINE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?b a sap:CheckStep ; sap:stepName "burned_or_revoked" ; sap:stepOrder ?bo .
+    ?k a sap:CheckStep ; sap:stepName "seat_known" ; sap:stepOrder ?ko .
+    FILTER(?bo >= ?ko)
+    BIND("BURNED_OR_REVOKED_NOT_BEFORE_SEAT_KNOWN" AS ?violation)
+    BIND(CONCAT(STR(?bo), " >= ", STR(?ko)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

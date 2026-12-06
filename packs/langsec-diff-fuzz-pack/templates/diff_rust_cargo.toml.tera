@@ -1,0 +1,27 @@
+---
+to: "drivers/rust/Cargo.toml"
+force: true
+sparql:
+  airlock: |
+    PREFIX ldf: <https://fmam.dev/ns/langsec-diff-fuzz#>
+    SELECT ?abi
+    WHERE {
+      ?p a ldf:Parser ; ldf:isReference true ; ldf:abiPath ?abi .
+    }
+---
+# Standalone cargo workspace for the Rust differential driver (never a member of another workspace).
+# The airlock source is compiled into the driver via #[path] (see src/main.rs); only its
+# dependencies are declared here, so the moved crate's broken fmam-abi path is never resolved.
+[package]
+name = "langsec-diff-fuzz-driver"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+blake3 = { version = "1", default-features = false }
+{% for a in airlock %}fmam-abi = { path = "{{ a.abi }}" }
+{% endfor %}

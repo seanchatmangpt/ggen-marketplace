@@ -1,0 +1,34 @@
+# MESSAGE: every SRP field must name a stage that exists as a crs:ReportStage and carry a field name;
+# every stage must own at least one field. The COUNT sub-select always yields a row, so an empty
+# field family fires FIELD_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX crs: <https://fmam.dev/ns/eu-cra-srp-vex#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?f) AS ?n) WHERE { ?f a crs:SrpField } }
+    FILTER(?n < 1)
+    BIND("FIELD_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?f a crs:SrpField .
+    FILTER NOT EXISTS { ?f crs:inStage ?s }
+    BIND("FIELD_STAGE_MISSING" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?f a crs:SrpField ; crs:inStage ?s .
+    FILTER NOT EXISTS { ?s a crs:ReportStage }
+    BIND("FIELD_STAGE_UNDEFINED" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?f a crs:SrpField .
+    FILTER NOT EXISTS { ?f crs:fieldName ?nm . FILTER(STRLEN(STR(?nm)) > 0) }
+    BIND("FIELD_NAME_MISSING" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?s a crs:ReportStage .
+    FILTER NOT EXISTS { ?f a crs:SrpField ; crs:inStage ?s }
+    BIND("STAGE_HAS_NO_FIELDS" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

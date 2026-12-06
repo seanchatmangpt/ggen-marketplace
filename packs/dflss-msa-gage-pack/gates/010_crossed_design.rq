@@ -1,0 +1,36 @@
+# MESSAGE: the Gage R&R study is exactly one crossed design J=10 hosts x I=164 parts x K=10 reps = 16400 trials with 10 linked hosts. Any row is a refusal.
+# Anti-vacuity: the COUNT sub-select always yields a row, so an empty Study family fires STUDY_COUNT_NOT_1.
+PREFIX grr: <https://fmam.dev/ns/gage-rr#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a grr:Study } }
+    FILTER(?n != 1)
+    BIND("STUDY_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s a grr:Study .
+    FILTER NOT EXISTS { ?s grr:hostCount ?a ; grr:partCount ?b ; grr:repCount ?c ; grr:trialCount ?d }
+    BIND("DESIGN_FIELD_MISSING" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a grr:Study ; grr:hostCount ?j ; grr:partCount ?i ; grr:repCount ?k ; grr:trialCount ?t .
+    FILTER(?j != 10 || ?i != 164 || ?k != 10)
+    BIND("DESIGN_NOT_10_164_10" AS ?violation)
+    BIND(CONCAT(STR(?j), "x", STR(?i), "x", STR(?k)) AS ?detail)
+  } UNION {
+    ?s a grr:Study ; grr:hostCount ?j ; grr:partCount ?i ; grr:repCount ?k ; grr:trialCount ?t .
+    FILTER(?t != (?j * ?i * ?k) || ?t != 16400)
+    BIND("TRIAL_COUNT_MISMATCH" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    { SELECT ?s (COUNT(DISTINCT ?h) AS ?hn) WHERE {
+        ?s a grr:Study .
+        OPTIONAL { ?s grr:hasHost ?h }
+      } GROUP BY ?s }
+    FILTER(?hn != 10)
+    BIND("HOST_FAMILY_NOT_10" AS ?violation)
+    BIND(STR(?hn) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

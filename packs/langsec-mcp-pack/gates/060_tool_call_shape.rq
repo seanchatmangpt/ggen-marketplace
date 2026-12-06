@@ -1,0 +1,32 @@
+# MESSAGE: exactly one McpToolCall shape; it pins jsonrpc "2.0" and method "tools/call" and
+# requires the members jsonrpc, id, method, params and params.name. Any row is a refusal.
+PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?cnt) WHERE { ?c a lmp:McpToolCall } }
+    FILTER(?cnt != 1)
+    BIND("TOOL_CALL_SHAPE_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?cnt) AS ?detail)
+  } UNION {
+    ?c a lmp:McpToolCall .
+    FILTER NOT EXISTS { ?c lmp:jsonrpcVersion "2.0" }
+    BIND("JSONRPC_VERSION_NOT_2_0" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a lmp:McpToolCall .
+    FILTER NOT EXISTS { ?c lmp:method "tools/call" }
+    BIND("METHOD_NOT_TOOLS_CALL" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    VALUES ?req { "jsonrpc" "id" "method" "params" "params.name" }
+    ?c a lmp:McpToolCall .
+    FILTER NOT EXISTS {
+      ?c lmp:hasField ?f .
+      ?f lmp:fieldName ?req ; lmp:fieldRequired true .
+    }
+    BIND("REQUIRED_FIELD_MISSING" AS ?violation)
+    BIND(?req AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

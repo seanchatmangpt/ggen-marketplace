@@ -1,0 +1,20 @@
+# MESSAGE: every artifact and adapter must carry strictParse true (airlock strict-parse flag).
+# Any row is a refusal.
+PREFIX bt:  <https://fmam.dev/ns/biztalk-escape#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  VALUES ?cls { bt:Artifact bt:Adapter }
+  {
+    ?i a ?cls .
+    FILTER NOT EXISTS { ?i bt:strictParse ?f }
+    BIND("STRICT_PARSE_MISSING" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    ?i a ?cls ; bt:strictParse ?f .
+    FILTER(?f != true)
+    BIND("STRICT_PARSE_NOT_TRUE" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

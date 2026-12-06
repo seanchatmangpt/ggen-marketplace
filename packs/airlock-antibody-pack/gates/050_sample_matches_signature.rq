@@ -1,0 +1,29 @@
+# MESSAGE: every HostileProbeCluster must carry exactly one shapeSignature and one sampleHex; the
+# sample must be lowercase even-length hex and must match the signature (non-vacuity of the
+# derived rule). Any row is a refusal.
+PREFIX ab: <https://fmam.dev/ns/airlock-antibody#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?c a ab:HostileProbeCluster .
+    FILTER NOT EXISTS { ?c ab:shapeSignature ?g }
+    BIND("CLUSTER_SIGNATURE_MISSING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a ab:HostileProbeCluster .
+    FILTER NOT EXISTS { ?c ab:sampleHex ?s }
+    BIND("CLUSTER_SAMPLE_MISSING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a ab:HostileProbeCluster ; ab:sampleHex ?s .
+    FILTER(!REGEX(STR(?s), "^([0-9a-f][0-9a-f])+$"))
+    BIND("CLUSTER_SAMPLE_NOT_HEX" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a ab:HostileProbeCluster ; ab:shapeSignature ?g ; ab:sampleHex ?s .
+    FILTER(!REGEX(STR(?s), STR(?g)))
+    BIND("CLUSTER_SAMPLE_DOES_NOT_MATCH_SIGNATURE" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -138,11 +138,31 @@ defmodule {{ h.root_module }} do
   @max_request_bytes {{ h.max_request_bytes }}
   @max_response_bytes {{ h.max_response_bytes }}
   @call_timeout_ms {{ h.call_timeout_ms }}
+  # Size caps for caller-supplied files; override via Application env of the
+  # generated app (:max_artifact_bytes / :max_manifest_bytes).
+  @max_artifact_bytes 134_217_728
 {%- if manifest_rel != "" %}
+  @max_manifest_bytes 4_194_304
 
   @manifest_path Path.expand("{{ manifest_expand }}", __DIR__)
   @external_resource @manifest_path
-  @manifest @manifest_path |> File.read!() |> Jason.decode!()
+  @manifest (case File.stat(@manifest_path) do
+               {:ok, %{size: size}} when size <= @max_manifest_bytes ->
+                 with {:ok, raw} <- File.read(@manifest_path),
+                      {:ok, decoded} when is_map(decoded) <- Jason.decode(raw) do
+                   decoded
+                 else
+                   _ ->
+                     raise CompileError,
+                       file: @manifest_path,
+                       description: "host manifest is unreadable or not a JSON object"
+                 end
+
+               other ->
+                 raise CompileError,
+                   file: @manifest_path,
+                   description: "host manifest missing or larger than #{@max_manifest_bytes} bytes: #{inspect(other)}"
+             end)
 
   @doc "The decoded host manifest (`{{ manifest_rel }}`)."
   @spec manifest() :: map()
@@ -167,13 +187,23 @@ defmodule {{ h.root_module }} do
     |> List.wrap()
     |> Enum.map(fn spec ->
       {spec["module"] || "", spec["name"] || "",
-       Enum.map(spec["params"] || [], &String.to_atom/1),
-       Enum.map(spec["results"] || [], &String.to_atom/1)}
+       Enum.map(spec["params"] || [], &manifest_type!/1),
+       Enum.map(spec["results"] || [], &manifest_type!/1)}
     end)
 {%- else %}
     []
 {%- endif %}
   end
+{%- if manifest_rel != "" and h.import_mode == "wasi_only" %}
+
+  defp manifest_type!("i32"), do: :i32
+  defp manifest_type!("i64"), do: :i64
+  defp manifest_type!("f32"), do: :f32
+  defp manifest_type!("f64"), do: :f64
+
+  defp manifest_type!(other),
+    do: raise(CompileError, description: "manifest import type #{inspect(other)} is not i32|i64|f32|f64")
+{%- endif %}
 {%- endif %}
 
   @typedoc "A started Wasmex instance plus the artifact digest it was started from."
@@ -367,10 +397,25 @@ defmodule {{ h.root_module }} do
 
   # -- admission ---------------------------------------------------------
 
+  # Stats the file BEFORE reading so an oversized path is never loaded.
+  defp read_capped(path, max) do
+    case File.stat(path) do
+      {:ok, %{type: :regular, size: size}} when size <= max -> File.read(path)
+      {:ok, %{type: :regular, size: size}} -> {:error, {:too_large, size, max}}
+      {:ok, _} -> {:error, :not_regular}
+      {:error, _} = error -> error
+    end
+  end
+
   defp read_bytes(path) do
-    case File.read(path) do
+    max = Application.get_env(:{{ h.otp_app }}, :max_artifact_bytes, @max_artifact_bytes)
+
+    case read_capped(path, max) do
       {:ok, bytes} ->
         {:ok, bytes}
+
+      {:error, {:too_large, size, limit}} ->
+        {:error, Refusal.new(:resource_limit, "artifact exceeds max_artifact_bytes", %{path: path, size: size, max: limit})}
 
       {:error, reason} ->
         {:error, Refusal.new(:file_unreadable, "artifact unreadable", %{path: path, reason: inspect(reason)})}

@@ -1,0 +1,25 @@
+# MESSAGE: every adapter must check size and emptiness before its first wasm call or decode: it
+# needs a size_empty step, and no first_use step may be ordered at or before it. The COUNT
+# sub-select fires when no adapter exists (anti-vacuity). Any row is a refusal.
+PREFIX lsa: <https://fmam.dev/ns/langsec-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a a lsa:Adapter } }
+    FILTER(?n = 0)
+    BIND("NO_ADAPTERS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?a a lsa:Adapter .
+    FILTER NOT EXISTS { ?s a lsa:Step ; lsa:adapter ?a ; lsa:stepKind "size_empty" }
+    BIND("ADAPTER_NO_SIZE_EMPTY_STEP" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?s1 a lsa:Step ; lsa:adapter ?a ; lsa:stepKind "first_use" ; lsa:stepOrder ?o1 ; lsa:stepName ?n1 .
+    ?s2 a lsa:Step ; lsa:adapter ?a ; lsa:stepKind "size_empty" ; lsa:stepOrder ?o2 .
+    FILTER(?o1 <= ?o2)
+    BIND("FIRST_USE_BEFORE_SIZE_CHECK" AS ?violation)
+    BIND(CONCAT(STR(?a), " ", ?n1) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

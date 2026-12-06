@@ -1,0 +1,36 @@
+# MESSAGE: exactly one Court, its command (the base verb shared by every identity's syncArgs) must
+# be "sync run" and its digest algorithm "sha256"; at least two GeneratorIdentity must be declared,
+# each naming a binaryEnv. The COUNT sub-selects always yield a row, so an empty graph fires
+# (anti-vacuity). Any row is a refusal. Per-identity argv is gated by 050_identity_sync_args.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX sdc: <https://fmam.dev/ns/selfhost-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a sdc:Court } }
+    FILTER(?n != 1)
+    BIND("NO_SINGLE_COURT" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?g) AS ?n) WHERE { ?g a sdc:GeneratorIdentity } }
+    FILTER(?n < 2)
+    BIND("FEWER_THAN_TWO_IDENTITIES" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a sdc:Court .
+    FILTER NOT EXISTS { ?c sdc:command "sync run" }
+    BIND("COURT_COMMAND_NOT_SYNC_RUN" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sdc:Court .
+    FILTER NOT EXISTS { ?c sdc:digestAlgorithm "sha256" }
+    BIND("COURT_DIGEST_NOT_SHA256" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?g a sdc:GeneratorIdentity .
+    FILTER NOT EXISTS { ?g sdc:binaryEnv ?e }
+    BIND("IDENTITY_NO_BINARY_ENV" AS ?violation)
+    BIND(STR(?g) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

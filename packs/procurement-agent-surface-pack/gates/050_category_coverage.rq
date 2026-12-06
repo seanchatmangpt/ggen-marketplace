@@ -1,0 +1,29 @@
+# MESSAGE: each of SECURITY_POSTURE, PRICING, DEADLINE_COVERAGE, DATA_RESIDENCY has at least one
+# Question; every Question has a category from that closed set. Any row is a refusal.
+PREFIX schema: <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    VALUES ?cat { "SECURITY_POSTURE" "PRICING" "DEADLINE_COVERAGE" "DATA_RESIDENCY" }
+    FILTER NOT EXISTS {
+      ?q a schema:Question ; dcterms:subject ?c .
+      ?c skos:notation ?cat .
+    }
+    BIND("CATEGORY_UNCOVERED" AS ?violation)
+    BIND(?cat AS ?detail)
+  } UNION {
+    ?q a schema:Question .
+    FILTER NOT EXISTS { ?q dcterms:subject ?c . ?c skos:notation ?n }
+    BIND("QUESTION_WITHOUT_CATEGORY" AS ?violation)
+    BIND(STR(?q) AS ?detail)
+  } UNION {
+    ?q a schema:Question ; dcterms:subject ?c .
+    ?c skos:notation ?n .
+    FILTER(?n NOT IN ("SECURITY_POSTURE", "PRICING", "DEADLINE_COVERAGE", "DATA_RESIDENCY"))
+    BIND("UNKNOWN_CATEGORY" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

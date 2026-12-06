@@ -1,0 +1,137 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix sap:  <https://fmam.dev/ns/sap-ecc-strangler#> .
+
+# SAP ECC strangler-fig overlay. Interfaces are airlock entry points: every inbound IDoc / OData
+# payload is size-capped and strictly parsed before any further processing. targetConcept values
+# are CANDIDATE FIBO/ACTUS mappings (UNVERIFIED against a pinned FIBO release).
+# Phases: observe -> shadow -> cutover.
+
+sap:Module a rdfs:Class ; rdfs:label "SAP ECC module" .
+sap:Interface a rdfs:Class ; rdfs:label "ECC interface (airlock entry point)" .
+
+# ---- FI/CO ----
+sap:mod_FICO a sap:Module ;
+    rdfs:label "Financial Accounting and Controlling" ;
+    sap:moduleCode "FICO" ;
+    sap:phase "shadow" ;
+    sap:hasInterface sap:if_FICO_idoc_FIDCCP02, sap:if_FICO_odata_journalentry .
+
+sap:if_FICO_idoc_FIDCCP02 a sap:Interface ;
+    rdfs:label "FIDCCP02 general ledger posting IDoc" ;
+    sap:interfaceKind "IDoc" ;
+    sap:interfaceName "FIDCCP02" ;
+    sap:rustModule "fico_idoc_fidccp02" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 51200 ;
+    sap:targetConcept "FIBO:LedgerEntry" .
+
+sap:if_FICO_odata_journalentry a sap:Interface ;
+    rdfs:label "API_JOURNALENTRY_SRV OData service" ;
+    sap:interfaceKind "OData" ;
+    sap:interfaceName "API_JOURNALENTRY_SRV" ;
+    sap:rustModule "fico_odata_journalentry" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 32768 ;
+    sap:targetConcept "FIBO:LedgerEntry" .
+
+# ---- MM ----
+sap:mod_MM a sap:Module ;
+    rdfs:label "Materials Management" ;
+    sap:moduleCode "MM" ;
+    sap:phase "observe" ;
+    sap:hasInterface sap:if_MM_idoc_MATMAS05, sap:if_MM_odata_matdoc .
+
+sap:if_MM_idoc_MATMAS05 a sap:Interface ;
+    rdfs:label "MATMAS05 material master IDoc" ;
+    sap:interfaceKind "IDoc" ;
+    sap:interfaceName "MATMAS05" ;
+    sap:rustModule "mm_idoc_matmas05" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 51200 ;
+    sap:targetConcept "ACTUS:COM" .
+
+sap:if_MM_odata_matdoc a sap:Interface ;
+    rdfs:label "API_MATERIAL_DOCUMENT_SRV OData service" ;
+    sap:interfaceKind "OData" ;
+    sap:interfaceName "API_MATERIAL_DOCUMENT_SRV" ;
+    sap:rustModule "mm_odata_matdoc" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 32768 ;
+    sap:targetConcept "ACTUS:COM" .
+
+# ---- SD ----
+sap:mod_SD a sap:Module ;
+    rdfs:label "Sales and Distribution" ;
+    sap:moduleCode "SD" ;
+    sap:phase "observe" ;
+    sap:hasInterface sap:if_SD_idoc_ORDERS05, sap:if_SD_odata_salesorder .
+
+sap:if_SD_idoc_ORDERS05 a sap:Interface ;
+    rdfs:label "ORDERS05 sales order IDoc" ;
+    sap:interfaceKind "IDoc" ;
+    sap:interfaceName "ORDERS05" ;
+    sap:rustModule "sd_idoc_orders05" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 51200 ;
+    sap:targetConcept "ACTUS:PAM" .
+
+sap:if_SD_odata_salesorder a sap:Interface ;
+    rdfs:label "API_SALES_ORDER_SRV OData service" ;
+    sap:interfaceKind "OData" ;
+    sap:interfaceName "API_SALES_ORDER_SRV" ;
+    sap:rustModule "sd_odata_salesorder" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 32768 ;
+    sap:targetConcept "ACTUS:PAM" .
+
+# ---- PM ----
+sap:mod_PM a sap:Module ;
+    rdfs:label "Plant Maintenance" ;
+    sap:moduleCode "PM" ;
+    sap:phase "observe" ;
+    sap:hasInterface sap:if_PM_odata_maintorder, sap:if_PM_odata_maintnotif .
+
+sap:if_PM_odata_maintorder a sap:Interface ;
+    rdfs:label "API_MAINTENANCEORDER OData service" ;
+    sap:interfaceKind "OData" ;
+    sap:interfaceName "API_MAINTENANCEORDER" ;
+    sap:rustModule "pm_odata_maintorder" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 32768 ;
+    sap:targetConcept "FIBO:ServiceContract" .
+
+sap:if_PM_odata_maintnotif a sap:Interface ;
+    rdfs:label "API_MAINTNOTIFICATION OData service" ;
+    sap:interfaceKind "OData" ;
+    sap:interfaceName "API_MAINTNOTIFICATION" ;
+    sap:rustModule "pm_odata_maintnotif" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 16384 ;
+    sap:targetConcept "FIBO:ServiceContract" .
+
+# ---- Work Manager ----
+sap:mod_WM a sap:Module ;
+    rdfs:label "SAP Work Manager (mobile maintenance)" ;
+    sap:moduleCode "WM" ;
+    sap:phase "cutover" ;
+    sap:hasInterface sap:if_WM_odata_workorder .
+
+sap:if_WM_odata_workorder a sap:Interface ;
+    rdfs:label "Work Manager work order sync OData service" ;
+    sap:interfaceKind "OData" ;
+    sap:interfaceName "WORKMANAGER_WORKORDER_SYNC" ;
+    sap:rustModule "wm_odata_workorder" ;
+    sap:airlockEntry true ;
+    sap:strictParse true ;
+    sap:sizeCap 16384 ;
+    sap:targetConcept "FIBO:ServiceContract" .

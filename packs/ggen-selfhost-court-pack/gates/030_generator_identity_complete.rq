@@ -1,0 +1,34 @@
+# MESSAGE: every GeneratorIdentity records isa and version; every identity referenced by a
+# ProjectionRun also records a 64-hex generatorDigest; every usesGenerator target is typed
+# GeneratorIdentity. Any row is a refusal. Policy-only graphs (no runs) yield no digest rows;
+# non-vacuity is carried by the fail witness.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX sdc: <https://fmam.dev/ns/selfhost-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?g a sdc:GeneratorIdentity .
+    VALUES ?p { sdc:isa sdc:version }
+    FILTER NOT EXISTS { ?g ?p ?x }
+    BIND("IDENTITY_MISSING_FIELD" AS ?violation)
+    BIND(CONCAT(STR(?g), " ", STR(?p)) AS ?detail)
+  } UNION {
+    ?g a sdc:GeneratorIdentity .
+    ?r sdc:usesGenerator ?g .
+    FILTER NOT EXISTS { ?g sdc:generatorDigest ?x }
+    BIND("IDENTITY_MISSING_DIGEST" AS ?violation)
+    BIND(STR(?g) AS ?detail)
+  } UNION {
+    ?r sdc:usesGenerator ?g .
+    ?g sdc:generatorDigest ?d .
+    FILTER(!REGEX(STR(?d), "^[0-9a-f]{64}$"))
+    BIND("IDENTITY_MALFORMED_DIGEST" AS ?violation)
+    BIND(CONCAT(STR(?g), " ", STR(?d)) AS ?detail)
+  } UNION {
+    ?r sdc:usesGenerator ?g .
+    FILTER NOT EXISTS { ?g a sdc:GeneratorIdentity }
+    BIND("RUN_GENERATOR_NOT_AN_IDENTITY" AS ?violation)
+    BIND(CONCAT(STR(?r), " ", STR(?g)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,24 @@
+# MESSAGE: matrix subjects, rdf:type objects and predicates must not live in a private namespace
+# (urn:private:, localhost, loopback, .invalid, .internal, .local). Witness-only: evidence file: IRIs
+# are objects of agm:evidence and are exempt. Any row is a refusal.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?s ?p ?o .
+    FILTER(isIRI(?s) && REGEX(STR(?s), "^(urn:private:|https?://(localhost|127\\.|0\\.0\\.0\\.0|[^/]*\\.(invalid|internal|local)(/|:|#|$)))", "i"))
+    BIND("PRIVATE_SUBJECT" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s ?p ?o .
+    FILTER(REGEX(STR(?p), "^(urn:private:|https?://(localhost|127\\.|0\\.0\\.0\\.0|[^/]*\\.(invalid|internal|local)(/|:|#|$)))", "i"))
+    BIND("PRIVATE_PREDICATE" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?s rdf:type ?o .
+    FILTER(isIRI(?o) && REGEX(STR(?o), "^(urn:private:|https?://(localhost|127\\.|0\\.0\\.0\\.0|[^/]*\\.(invalid|internal|local)(/|:|#|$)))", "i"))
+    BIND("PRIVATE_TYPE" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

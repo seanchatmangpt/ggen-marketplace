@@ -1,0 +1,40 @@
+# MESSAGE: every refusesWith target must be a defined lsc:RefusalCode carrying code text and
+# meaning, within the cartridge set {0xE502,0xE503,0xE504,0xE505,0xE508,0xE50A}. The COUNT
+# sub-select always yields a row, so an empty RefusalCode family fires
+# REFUSAL_CODE_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX lsc: <https://fmam.dev/ns/langsec-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r a lsc:RefusalCode } }
+    FILTER(?n = 0)
+    BIND("REFUSAL_CODE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?x lsc:refusesWith ?r .
+    FILTER NOT EXISTS { ?r a lsc:RefusalCode }
+    BIND("UNDEFINED_REFUSAL_CODE" AS ?violation)
+    BIND(CONCAT(STR(?x), " -> ", STR(?r)) AS ?detail)
+  } UNION {
+    ?r a lsc:RefusalCode .
+    FILTER NOT EXISTS { ?r lsc:code ?c }
+    BIND("REFUSAL_CODE_WITHOUT_CODE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a lsc:RefusalCode .
+    FILTER NOT EXISTS { ?r lsc:meaning ?m }
+    BIND("REFUSAL_CODE_WITHOUT_MEANING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a lsc:RefusalCode ; lsc:code ?c .
+    FILTER(!(STR(?c) IN ("0xE502", "0xE503", "0xE504", "0xE505", "0xE508", "0xE50A")))
+    BIND("REFUSAL_CODE_OUTSIDE_CARTRIDGE_SET" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?s a lsc:DecoderStep .
+    FILTER NOT EXISTS { ?s lsc:refusesWith ?r }
+    BIND("STEP_WITHOUT_REFUSAL_CODE" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

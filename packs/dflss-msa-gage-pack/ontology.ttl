@@ -1,0 +1,125 @@
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix dflss: <https://ggen.dev/dflss#> .
+@prefix grr:   <https://fmam.dev/ns/gage-rr#> .
+
+# Gage R&R / MSA for ALEPH-OMNIBUS. dflss:CTQ is referenced by namespace (owned by dflss-pack).
+
+# ---- Classes ----------------------------------------------------------------------------
+
+grr:Study a rdfs:Class ; rdfs:label "Gage R&R study" ;
+  rdfs:comment "A crossed Gage R&R study: hostCount x partCount x repCount = trialCount." .
+grr:Gage a rdfs:Class ; rdfs:label "Gage" ;
+  rdfs:comment "The measurement system under study (the Aleph kernel measured across hosts)." .
+grr:Operator a rdfs:Class ; rdfs:label "Operator (host/appraiser)" ;
+  rdfs:comment "An execution target acting as the appraiser in the crossed design." .
+grr:Part a rdfs:Class ; rdfs:label "Part" ;
+  rdfs:comment "A measured part (a corpus case); partCount parts are crossed with every host." .
+grr:Trial a rdfs:Class ; rdfs:label "Trial" ;
+  rdfs:comment "One host x part x repetition cell." .
+grr:Measurement a rdfs:Class ; rdfs:label "Measurement" ;
+  rdfs:comment "A recorded value for one trial." .
+grr:RepeatabilityVariance a rdfs:Class ; rdfs:label "Repeatability variance" .
+grr:ReproducibilityVariance a rdfs:Class ; rdfs:label "Reproducibility variance" .
+grr:StudyVarPct a rdfs:Class ; rdfs:label "%StudyVar" ;
+  rdfs:comment "Gage R&R standard deviation as a percentage of total study variation." .
+grr:AttributeMeasurand a rdfs:Class ; rdfs:label "Attribute measurand" ;
+  rdfs:comment "A digest-equality attribute: any difference across hosts or repetitions is a defect." .
+
+# ---- Properties -------------------------------------------------------------------------
+
+grr:hostCount a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:integer .
+grr:partCount a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:integer .
+grr:repCount a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:integer .
+grr:trialCount a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:integer .
+grr:hasHost a rdf:Property ; rdfs:domain grr:Study ; rdfs:range grr:Operator .
+grr:hasAttribute a rdf:Property ; rdfs:domain grr:Study ; rdfs:range grr:AttributeMeasurand .
+grr:measuresCTQ a rdf:Property ; rdfs:domain grr:Study ; rdfs:range dflss:CTQ .
+grr:studyVarTargetPct a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:decimal .
+grr:studyVarConditionalPct a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:decimal .
+grr:cvTrimmedMax a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:decimal ;
+  rdfs:comment "PACK-DEFINED threshold (cv_trimmed < 1.0). No opcode counterpart: fmam-dflss measure.rs enforces no cv_trimmed bound; the pack alone states it." .
+grr:fleissKappaRequired a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:decimal ;
+  rdfs:comment "Required Fleiss kappa (1.0). Kernel 0x041x refuses when expected agreement p_e >= 1.0 (measure.rs ~2138, ~2667); see grr:expectedAgreement." .
+grr:expectedAgreement a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:decimal ;
+  rdfs:comment "Optional observed Fleiss expected agreement p_e. p_e >= 1.0 means agreement-by-construction (kappa undefined, kernel refuses); the attribute gate treats it as agreement." .
+grr:poolingAlpha a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:decimal ;
+  rdfs:comment "ANOVA interaction pooling alpha, 0.25. Matches kernel default (measure.rs ~1936 wasm, ~2361 json)." .
+grr:studySigma a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:decimal ;
+  rdfs:comment "Study-variation multiplier k, 6. Matches kernel default (measure.rs ~1940 wasm, ~2365 json)." .
+grr:ndcMin a rdf:Property ; rdfs:domain grr:Study ; rdfs:range xsd:integer ;
+  rdfs:comment "PACK-DEFINED minimum number of distinct categories (5, AIAG convention). Kernel computes ndc = floor(1.41*sqrt(var_part/var_grr)) (measure.rs ~2035, ~2378) but enforces no minimum." .
+grr:hostName a rdf:Property ; rdfs:domain grr:Operator ; rdfs:range xsd:string .
+grr:hostOrder a rdf:Property ; rdfs:domain grr:Operator ; rdfs:range xsd:integer .
+grr:attributeName a rdf:Property ; rdfs:domain grr:AttributeMeasurand ; rdfs:range xsd:string .
+grr:repeatabilityVariance a rdf:Property ; rdfs:domain grr:AttributeMeasurand ; rdfs:range xsd:decimal .
+grr:reproducibilityVariance a rdf:Property ; rdfs:domain grr:AttributeMeasurand ; rdfs:range xsd:decimal .
+
+# ---- Study (crossed design as data) -----------------------------------------------------
+
+grr:omnibusGage a grr:Gage ; rdfs:label "Aleph kernel across 10 execution targets" .
+
+grr:omnibusCtq a dflss:CTQ ; rdfs:label "CTQ: cross-host measurement-system capability" .
+
+grr:omnibusStudy a grr:Study ;
+  rdfs:label "ALEPH-OMNIBUS crossed Gage R&R (J=10, I=164, K=10)" ;
+  grr:hostCount 10 ;
+  grr:partCount 164 ;
+  grr:repCount 10 ;
+  grr:trialCount 16400 ;
+  grr:studyVarTargetPct 10 ;
+  grr:studyVarConditionalPct 30 ;
+  grr:cvTrimmedMax 1.0 ;
+  grr:fleissKappaRequired 1.0 ;
+  grr:poolingAlpha 0.25 ;
+  grr:studySigma 6 ;
+  grr:ndcMin 5 ;
+  grr:measuresCTQ grr:omnibusCtq ;
+  grr:hasHost grr:host01, grr:host02, grr:host03, grr:host04, grr:host05,
+              grr:host06, grr:host07, grr:host08, grr:host09, grr:host10 ;
+  grr:hasAttribute grr:attrStatusU16, grr:attrReceiptBlake3, grr:attrRefusalDetail .
+
+# ---- Hosts (the 10 execution targets) ---------------------------------------------------
+
+grr:host01 a grr:Operator ; grr:hostOrder 1 ; grr:hostName "Wasmtime x86_64" .
+grr:host02 a grr:Operator ; grr:hostOrder 2 ; grr:hostName "Wasmtime aarch64" .
+grr:host03 a grr:Operator ; grr:hostOrder 3 ; grr:hostName "Chrome V8" .
+grr:host04 a grr:Operator ; grr:hostOrder 4 ; grr:hostName "Firefox SpiderMonkey" .
+grr:host05 a grr:Operator ; grr:hostOrder 5 ; grr:hostName "Safari JSC" .
+grr:host06 a grr:Operator ; grr:hostOrder 6 ; grr:hostName "Node/Bun" .
+grr:host07 a grr:Operator ; grr:hostOrder 7 ; grr:hostName "Elixir wasmex" .
+grr:host08 a grr:Operator ; grr:hostOrder 8 ; grr:hostName "Go wazero" .
+grr:host09 a grr:Operator ; grr:hostOrder 9 ; grr:hostName "Wasmi" .
+grr:host10 a grr:Operator ; grr:hostOrder 10 ; grr:hostName "QEMU RISC-V64/SPARC LEON4" .
+
+# ---- Attribute MSA (digest equality: zero variance) -------------------------------------
+
+grr:attrStatusU16 a grr:AttributeMeasurand ; grr:attributeName "status_u16" ;
+  grr:repeatabilityVariance 0 ; grr:reproducibilityVariance 0 .
+grr:attrReceiptBlake3 a grr:AttributeMeasurand ; grr:attributeName "receipt_blake3" ;
+  grr:repeatabilityVariance 0 ; grr:reproducibilityVariance 0 .
+grr:attrRefusalDetail a grr:AttributeMeasurand ; grr:attributeName "RefusalDetail" ;
+  grr:repeatabilityVariance 0 ; grr:reproducibilityVariance 0 .
+
+# ---- SHACL shapes -----------------------------------------------------------------------
+
+grr:StudyShape a sh:NodeShape ; sh:targetClass grr:Study ;
+  sh:property [ sh:path grr:hostCount ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] ;
+  sh:property [ sh:path grr:partCount ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] ;
+  sh:property [ sh:path grr:repCount ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] ;
+  sh:property [ sh:path grr:trialCount ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] ;
+  sh:property [ sh:path grr:measuresCTQ ; sh:minCount 1 ; sh:class dflss:CTQ ] ;
+  sh:property [ sh:path grr:hasHost ; sh:minCount 10 ; sh:maxCount 10 ; sh:class grr:Operator ] ;
+  sh:property [ sh:path grr:hasAttribute ; sh:minCount 3 ; sh:maxCount 3 ;
+                sh:class grr:AttributeMeasurand ] .
+
+grr:OperatorShape a sh:NodeShape ; sh:targetClass grr:Operator ;
+  sh:property [ sh:path grr:hostName ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path grr:hostOrder ; sh:minCount 1 ; sh:datatype xsd:integer ] .
+
+grr:AttributeShape a sh:NodeShape ; sh:targetClass grr:AttributeMeasurand ;
+  sh:property [ sh:path grr:attributeName ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path grr:repeatabilityVariance ; sh:minCount 1 ; sh:hasValue 0 ] ;
+  sh:property [ sh:path grr:reproducibilityVariance ; sh:minCount 1 ; sh:hasValue 0 ] .

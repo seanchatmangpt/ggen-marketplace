@@ -23,6 +23,7 @@ defmodule Qri.{{ results[0].prefix | capitalize }}.Host do
 {%- endif %}{% endfor %}
   ]
   @max_response 64 * 1024 * 1024
+  @max_artifact_bytes 134_217_728
 
   def admit(path, expected_sha256) do
     with {:ok, bytes} <- read(path),
@@ -76,9 +77,20 @@ defmodule Qri.{{ results[0].prefix | capitalize }}.Host do
     :exit, reason -> {:error, {:exit, reason}}
   end
 
+  # Stats the file BEFORE reading so an oversized path is never loaded.
+  defp read_capped(path, max) do
+    case File.stat(path) do
+      {:ok, %{type: :regular, size: size}} when size <= max -> File.read(path)
+      {:ok, %{type: :regular, size: size}} -> {:error, {:too_large, size, max}}
+      {:ok, _} -> {:error, :not_regular}
+      {:error, _} = error -> error
+    end
+  end
+
   defp read(path) do
-    case File.read(path) do
+    case read_capped(path, @max_artifact_bytes) do
       {:ok, bytes} -> {:ok, bytes}
+      {:error, {:too_large, size, max}} -> {:refused, :resource_bound, %{path: path, bytes: size, max: max}}
       {:error, reason} -> {:refused, :wasm_unreadable, %{path: path, reason: reason}}
     end
   end

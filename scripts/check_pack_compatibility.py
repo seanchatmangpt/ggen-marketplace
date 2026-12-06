@@ -31,8 +31,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from packaging.specifiers import InvalidSpecifier, SpecifierSet
-from packaging.version import InvalidVersion, Version
+try:
+    from packaging.specifiers import InvalidSpecifier, SpecifierSet
+    from packaging.version import InvalidVersion, Version
+except ImportError:
+    print("TOOL_MISSING:packaging", file=sys.stderr)
+    raise SystemExit(3)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ONTOLOGY_PATH = (
@@ -157,6 +161,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     matrix = load_matrix()
+    if not matrix:
+        print(f"SUBJECT_MISSING:PACK_COMPATIBILITY:empty matrix from {ONTOLOGY_PATH}", file=sys.stderr)
+        return 2
 
     if args.matrix or not args.check:
         for component in sorted(matrix):

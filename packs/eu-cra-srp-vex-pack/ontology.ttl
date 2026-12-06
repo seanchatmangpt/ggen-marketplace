@@ -1,0 +1,169 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix crs: <https://fmam.dev/ns/eu-cra-srp-vex#> .
+
+# Source of truth for EU CRA (Regulation (EU) 2024/2847) Art. 14 reporting stages, the SRP form
+# field checklist, and the fmam VEX statement semantics.
+#
+# VEX semantics are read from /Users/sac/fmam/crates/fmam-cli/src/vex_report.rs and
+# crates/fmam-core/src/warranty.rs: a node whose cwe_unlock_mask is 0 is `not_affected`; a
+# well-formed non-zero mask is `affected` with one active CWE per set bit (status under_effort in the
+# risk schedule); a mask with a reserved bit (10..=31) is `invalid` (refused 0xE502). The bit to CWE
+# map mirrors fmam_abi::cve_unlock::CWE_BIT_TABLE.
+#
+# SRP field names are an authored checklist of the information Art. 14 requires per stage. They are
+# not the verbatim ENISA SRP schema (UNVERIFIED against the platform). CVE identifiers are supplied by
+# the consumer; this pack models CWE-class rows only and mints no CVE ids.
+
+# ---------------------------------------------------------------- classes
+crs:ReportStage a rdfs:Class ; rdfs:label "ReportStage" ;
+    rdfs:comment "One stage of the Art. 14 reporting sequence with a deadline in hours." .
+crs:SrpField a rdfs:Class ; rdfs:label "SrpField" ;
+    rdfs:comment "One field of the SRP form for a stage." .
+crs:CweBit a rdfs:Class ; rdfs:label "CweBit" ;
+    rdfs:comment "One ratified bit of cwe_unlock_mask and the CWE it unlocks." .
+crs:VexStatement a rdfs:Class ; rdfs:label "VexStatement" ;
+    rdfs:comment "A VEX statement for one CWE class: status, justification and the node cwe_unlock_mask." .
+
+# ---------------------------------------------------------------- properties
+crs:stageOrder a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "1-based order of the stage." .
+crs:stageKind a rdf:Property ; rdfs:comment "early_warning | notification | final_report." .
+crs:stageName a rdf:Property ; rdfs:comment "Human name of the stage." .
+crs:deadlineHours a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Deadline in hours from the trigger event." .
+crs:deadlineFrom a rdf:Property ; rdfs:comment "Trigger event the deadline counts from." .
+crs:article a rdf:Property ; rdfs:comment "CRA article reference." .
+crs:inStage a rdf:Property ; rdfs:comment "Stage a field belongs to." .
+crs:fieldOrder a rdf:Property ; rdfs:range xsd:integer .
+crs:fieldName a rdf:Property ; rdfs:comment "Checklist field name." .
+crs:required a rdf:Property ; rdfs:range xsd:boolean .
+crs:bit a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Bit index in cwe_unlock_mask." .
+crs:cwe a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "CWE number." .
+crs:forBit a rdf:Property ; rdfs:comment "CweBit a VEX statement is about." .
+crs:vexId a rdf:Property ; rdfs:comment "Statement identifier." .
+crs:status a rdf:Property ; rdfs:comment "not_affected | affected | under_investigation." .
+crs:justification a rdf:Property ; rdfs:comment "CycloneDX analysis.justification value; required when not_affected." .
+crs:justificationDetail a rdf:Property .
+crs:cweUnlockMask a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Node cwe_unlock_mask as integer; 0 for not_affected." .
+
+# ---------------------------------------------------------------- report stages
+crs:stage_early_warning a crs:ReportStage ; crs:stageOrder 1 ; crs:stageKind "early_warning" ;
+    crs:stageName "Early warning" ; crs:deadlineHours 24 ; crs:deadlineFrom "awareness" ;
+    crs:article "Art. 14(2)(a)" ;
+    rdfs:comment "Early warning within 24 hours of becoming aware of an actively exploited vulnerability or severe incident." .
+crs:stage_notification a crs:ReportStage ; crs:stageOrder 2 ; crs:stageKind "notification" ;
+    crs:stageName "Notification" ; crs:deadlineHours 72 ; crs:deadlineFrom "awareness" ;
+    crs:article "Art. 14(2)(b)" ;
+    rdfs:comment "Notification within 72 hours of becoming aware." .
+crs:stage_final_vuln a crs:ReportStage ; crs:stageOrder 3 ; crs:stageKind "final_report" ;
+    crs:stageName "Final report (actively exploited vulnerability)" ; crs:deadlineHours 336 ;
+    crs:deadlineFrom "corrective_measure_available" ; crs:article "Art. 14(2)(c)" ;
+    rdfs:comment "Final report 14 days (336 h) after a corrective or mitigating measure is available." .
+crs:stage_final_incident a crs:ReportStage ; crs:stageOrder 4 ; crs:stageKind "final_report" ;
+    crs:stageName "Final report (severe incident)" ; crs:deadlineHours 720 ;
+    crs:deadlineFrom "notification" ; crs:article "Art. 14(4)(c)" ;
+    rdfs:comment "Final report within one month (720 h) after the incident notification." .
+
+# ---------------------------------------------------------------- SRP fields: early warning
+crs:f_ew_1 a crs:SrpField ; crs:inStage crs:stage_early_warning ; crs:fieldOrder 1 ;
+    crs:fieldName "manufacturer_identity" ; crs:required true .
+crs:f_ew_2 a crs:SrpField ; crs:inStage crs:stage_early_warning ; crs:fieldOrder 2 ;
+    crs:fieldName "product_identification" ; crs:required true .
+crs:f_ew_3 a crs:SrpField ; crs:inStage crs:stage_early_warning ; crs:fieldOrder 3 ;
+    crs:fieldName "awareness_timestamp_utc" ; crs:required true .
+crs:f_ew_4 a crs:SrpField ; crs:inStage crs:stage_early_warning ; crs:fieldOrder 4 ;
+    crs:fieldName "actively_exploited_indicator" ; crs:required true .
+crs:f_ew_5 a crs:SrpField ; crs:inStage crs:stage_early_warning ; crs:fieldOrder 5 ;
+    crs:fieldName "suspected_malicious_act" ; crs:required true .
+crs:f_ew_6 a crs:SrpField ; crs:inStage crs:stage_early_warning ; crs:fieldOrder 6 ;
+    crs:fieldName "member_states_affected" ; crs:required false .
+
+# ---------------------------------------------------------------- SRP fields: notification
+crs:f_nt_1 a crs:SrpField ; crs:inStage crs:stage_notification ; crs:fieldOrder 1 ;
+    crs:fieldName "vulnerability_or_incident_nature" ; crs:required true .
+crs:f_nt_2 a crs:SrpField ; crs:inStage crs:stage_notification ; crs:fieldOrder 2 ;
+    crs:fieldName "exploit_description" ; crs:required true .
+crs:f_nt_3 a crs:SrpField ; crs:inStage crs:stage_notification ; crs:fieldOrder 3 ;
+    crs:fieldName "corrective_or_mitigating_measures_taken" ; crs:required true .
+crs:f_nt_4 a crs:SrpField ; crs:inStage crs:stage_notification ; crs:fieldOrder 4 ;
+    crs:fieldName "user_mitigation_measures" ; crs:required true .
+crs:f_nt_5 a crs:SrpField ; crs:inStage crs:stage_notification ; crs:fieldOrder 5 ;
+    crs:fieldName "information_sensitivity" ; crs:required false .
+crs:f_nt_6 a crs:SrpField ; crs:inStage crs:stage_notification ; crs:fieldOrder 6 ;
+    crs:fieldName "vex_statement_ref" ; crs:required false .
+
+# ---------------------------------------------------------------- SRP fields: final report (vulnerability)
+crs:f_fv_1 a crs:SrpField ; crs:inStage crs:stage_final_vuln ; crs:fieldOrder 1 ;
+    crs:fieldName "vulnerability_description_severity_impact" ; crs:required true .
+crs:f_fv_2 a crs:SrpField ; crs:inStage crs:stage_final_vuln ; crs:fieldOrder 2 ;
+    crs:fieldName "malicious_actor_information" ; crs:required false .
+crs:f_fv_3 a crs:SrpField ; crs:inStage crs:stage_final_vuln ; crs:fieldOrder 3 ;
+    crs:fieldName "security_update_or_corrective_measure_details" ; crs:required true .
+crs:f_fv_4 a crs:SrpField ; crs:inStage crs:stage_final_vuln ; crs:fieldOrder 4 ;
+    crs:fieldName "cve_identifiers" ; crs:required false .
+crs:f_fv_5 a crs:SrpField ; crs:inStage crs:stage_final_vuln ; crs:fieldOrder 5 ;
+    crs:fieldName "vex_document_ref" ; crs:required true .
+
+# ---------------------------------------------------------------- SRP fields: final report (incident)
+crs:f_fi_1 a crs:SrpField ; crs:inStage crs:stage_final_incident ; crs:fieldOrder 1 ;
+    crs:fieldName "incident_description_severity_impact" ; crs:required true .
+crs:f_fi_2 a crs:SrpField ; crs:inStage crs:stage_final_incident ; crs:fieldOrder 2 ;
+    crs:fieldName "threat_type_or_root_cause" ; crs:required true .
+crs:f_fi_3 a crs:SrpField ; crs:inStage crs:stage_final_incident ; crs:fieldOrder 3 ;
+    crs:fieldName "mitigation_applied_and_ongoing" ; crs:required true .
+crs:f_fi_4 a crs:SrpField ; crs:inStage crs:stage_final_incident ; crs:fieldOrder 4 ;
+    crs:fieldName "cross_border_impact" ; crs:required false .
+
+# ---------------------------------------------------------------- cwe bits (mirror of CWE_BIT_TABLE)
+crs:bit_0 a crs:CweBit ; crs:bit 0 ; crs:cwe 79 ; rdfs:comment "cross-site scripting" .
+crs:bit_1 a crs:CweBit ; crs:bit 1 ; crs:cwe 78 ; rdfs:comment "OS command injection" .
+crs:bit_2 a crs:CweBit ; crs:bit 2 ; crs:cwe 89 ; rdfs:comment "SQL injection" .
+crs:bit_3 a crs:CweBit ; crs:bit 3 ; crs:cwe 22 ; rdfs:comment "path traversal" .
+crs:bit_4 a crs:CweBit ; crs:bit 4 ; crs:cwe 352 ; rdfs:comment "cross-site request forgery" .
+crs:bit_5 a crs:CweBit ; crs:bit 5 ; crs:cwe 434 ; rdfs:comment "unrestricted upload of file with dangerous type" .
+crs:bit_6 a crs:CweBit ; crs:bit 6 ; crs:cwe 502 ; rdfs:comment "deserialization of untrusted data" .
+crs:bit_7 a crs:CweBit ; crs:bit 7 ; crs:cwe 915 ; rdfs:comment "improperly controlled modification of dynamically-determined object attributes" .
+crs:bit_8 a crs:CweBit ; crs:bit 8 ; crs:cwe 94 ; rdfs:comment "code injection" .
+crs:bit_9 a crs:CweBit ; crs:bit 9 ; crs:cwe 200 ; rdfs:comment "exposure of sensitive information" .
+
+# ---------------------------------------------------------------- vex statements (zero-mask fleet baseline)
+crs:vex_0 a crs:VexStatement ; crs:vexId "VEX-CWE-79" ; crs:forBit crs:bit_0 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 0 is clear: no active unlock lease for CWE-79" ;
+    crs:cweUnlockMask 0 .
+crs:vex_1 a crs:VexStatement ; crs:vexId "VEX-CWE-78" ; crs:forBit crs:bit_1 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 1 is clear: no active unlock lease for CWE-78" ;
+    crs:cweUnlockMask 0 .
+crs:vex_2 a crs:VexStatement ; crs:vexId "VEX-CWE-89" ; crs:forBit crs:bit_2 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 2 is clear: no active unlock lease for CWE-89" ;
+    crs:cweUnlockMask 0 .
+crs:vex_3 a crs:VexStatement ; crs:vexId "VEX-CWE-22" ; crs:forBit crs:bit_3 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 3 is clear: no active unlock lease for CWE-22" ;
+    crs:cweUnlockMask 0 .
+crs:vex_4 a crs:VexStatement ; crs:vexId "VEX-CWE-352" ; crs:forBit crs:bit_4 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 4 is clear: no active unlock lease for CWE-352" ;
+    crs:cweUnlockMask 0 .
+crs:vex_5 a crs:VexStatement ; crs:vexId "VEX-CWE-434" ; crs:forBit crs:bit_5 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 5 is clear: no active unlock lease for CWE-434" ;
+    crs:cweUnlockMask 0 .
+crs:vex_6 a crs:VexStatement ; crs:vexId "VEX-CWE-502" ; crs:forBit crs:bit_6 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 6 is clear: no active unlock lease for CWE-502" ;
+    crs:cweUnlockMask 0 .
+crs:vex_7 a crs:VexStatement ; crs:vexId "VEX-CWE-915" ; crs:forBit crs:bit_7 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 7 is clear: no active unlock lease for CWE-915" ;
+    crs:cweUnlockMask 0 .
+crs:vex_8 a crs:VexStatement ; crs:vexId "VEX-CWE-94" ; crs:forBit crs:bit_8 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 8 is clear: no active unlock lease for CWE-94" ;
+    crs:cweUnlockMask 0 .
+crs:vex_9 a crs:VexStatement ; crs:vexId "VEX-CWE-200" ; crs:forBit crs:bit_9 ; crs:status "not_affected" ;
+    crs:justification "protected_by_mitigating_control" ;
+    crs:justificationDetail "cwe_unlock_mask bit 9 is clear: no active unlock lease for CWE-200" ;
+    crs:cweUnlockMask 0 .

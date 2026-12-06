@@ -169,7 +169,17 @@ def main() -> int:
         print("no --file given", file=sys.stderr)
         return 2
 
-    reports = [court_workgraph(Path(f)) for f in args.file]
+    try:
+        reports = [court_workgraph(Path(f)) for f in args.file]
+    except FileNotFoundError as error:
+        if error.filename == "git":
+            print("TOOL_MISSING:git", file=sys.stderr)
+            return 3
+        print(f"SUBJECT_MISSING:{error}", file=sys.stderr)
+        return 2
+    if sum(r["sha_count"] for r in reports) == 0:
+        print("SUBJECT_MISSING:GIT_TRUST_COURT:zero SHAs across reports", file=sys.stderr)
+        return 2
     totals = {"RESOLVED-ROOTED": 0, "RESOLVED-UNROOTED": 0, "UNRESOLVED": 0}
     for r in reports:
         for x in r["results"]:
@@ -192,4 +202,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

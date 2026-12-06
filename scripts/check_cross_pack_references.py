@@ -491,7 +491,12 @@ def find_violations(packs: list[Pack]) -> tuple[list[Violation], int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("warn", "gate"), default="warn")
+    parser.add_argument(
+        "--mode",
+        choices=("warn", "gate"),
+        default="gate",
+        help="gate (default): exit 2 on violations, exit 3 on unparseable statements; warn: always exit 0",
+    )
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
 
@@ -524,6 +529,9 @@ def main() -> int:
 
     if args.mode == "gate" and violations:
         return 2
+    if args.mode == "gate" and skipped > 0:
+        # Unparseable statements are unchecked surface; never read as safe.
+        return 3
     return 0
 
 

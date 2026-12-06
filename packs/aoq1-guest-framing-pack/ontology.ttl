@@ -1,0 +1,65 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix aq:   <https://fmam.dev/ns/aoq1-guest-framing#> .
+
+# AoQ1 constant-rate framing parameters kept inside the guest.
+# Provenance (read, not executed): /Users/sac/cgap/crates/cgap-aoq/src/
+#   generated_aoq_header_layout.rs, writer.rs, verify.rs, session.rs.
+# Sibling provenance: PCCF_LEN = 736 lives at /Users/sac/fmam/crates/fmam-verify/src/lib.rs:28.
+# Value projections: aq:windowOffset+aq:offsetName -> *_AT; aq:budgetFrames+aq:budgetName -> frame count.
+# memSlot is an ordinal index into the guest region table (not a linear-memory address).
+
+aq:FrameParam a rdfs:Class ; rdfs:comment "One constant of the AOQ1 frame layout, with byte size and guest region slot." .
+aq:KeySlot a rdfs:Class ; rdfs:comment "A guest-resident key region." .
+aq:TrustBoundary a rdfs:Class ; rdfs:comment "What the host may observe across the guest boundary." .
+aq:Benchmark a rdfs:Class ; rdfs:comment "Native-versus-wasm throughput measurement target." .
+aq:Capability a rdfs:Class ; rdfs:comment "A runtime capability with an explicit standing." .
+
+aq:p-prefix a aq:FrameParam ; aq:name "AOQ1_PREFIX_BYTES" ; aq:sizeBytes 8 ; aq:memSlot 0 ;
+    rdfs:comment "Prefix: continuation word + meta_span word (writer.rs PREFIX_AT=0, HEADER_AT=8)." .
+aq:p-header a aq:FrameParam ; aq:name "AOQ1_HEADER_BYTES" ; aq:sizeBytes 64 ; aq:memSlot 1 ;
+    rdfs:comment "Sealed AOQ1 header (generated_aoq_header_layout AOQ1_SIZE_BYTES)." .
+aq:p-metapad a aq:FrameParam ; aq:name "AOQ1_META_PAD_BYTES" ; aq:sizeBytes 56 ; aq:memSlot 2 ;
+    rdfs:comment "Metadata padding: body_len u32 LE + 16 B tag + zero tail (writer.rs PAD_BYTES)." .
+aq:p-eos a aq:FrameParam ; aq:name "AOQ1_EOS_BYTES" ; aq:sizeBytes 8 ; aq:memSlot 3 ;
+    rdfs:comment "EOS tail: continuation word + zero (writer.rs EOS_BYTES)." .
+aq:p-tag a aq:FrameParam ; aq:name "AOQ1_TAG_BYTES" ; aq:sizeBytes 16 ; aq:memSlot 4 ;
+    rdfs:comment "Auth tag width (verify.rs TAG_BYTES)." .
+aq:p-bodylen-at a aq:FrameParam ; aq:name "AOQ1_BODY_LEN_BYTES" ; aq:sizeBytes 4 ; aq:memSlot 5 ;
+    aq:windowOffset 72 ; aq:offsetName "AOQ1_BODY_LEN_AT" ;
+    rdfs:comment "body_len u32 LE: size const is the field width; AOQ1_BODY_LEN_AT is window offset 72 (verify.rs:38 BODY_LEN_AT)." .
+aq:p-tag-at a aq:FrameParam ; aq:name "AOQ1_TAG_FIELD_BYTES" ; aq:sizeBytes 16 ; aq:memSlot 6 ;
+    aq:windowOffset 76 ; aq:offsetName "AOQ1_TAG_AT" ;
+    rdfs:comment "Tag carrier: size const is the tag width; AOQ1_TAG_AT is window offset 76 (verify.rs:40 TAG_AT)." .
+aq:p-span a aq:FrameParam ; aq:name "AOQ1_META_SPAN_W64" ; aq:sizeBytes 120 ; aq:memSlot 7 ;
+    rdfs:comment "Metadata span for alignment-64 windows (verify.rs META_SPAN_W64)." .
+aq:p-scratch a aq:FrameParam ; aq:name "AOQ1_SCRATCH_BYTES" ; aq:sizeBytes 136 ; aq:memSlot 8 ;
+    rdfs:comment "Writer scratch 8+64+56+8 (writer.rs SCRATCH_BYTES)." .
+aq:p-ek a aq:FrameParam ; aq:name "AOQ1_EK_BYTES" ; aq:sizeBytes 1184 ; aq:memSlot 9 ;
+    rdfs:comment "KEM encapsulation key (session.rs EK_BYTES)." .
+aq:p-ct a aq:FrameParam ; aq:name "AOQ1_CT_BYTES" ; aq:sizeBytes 1088 ; aq:memSlot 10 ;
+    rdfs:comment "KEM ciphertext (session.rs CT_BYTES)." .
+aq:p-ss a aq:FrameParam ; aq:name "AOQ1_SS_BYTES" ; aq:sizeBytes 32 ; aq:memSlot 11 ;
+    rdfs:comment "Shared secret width (session.rs SS_BYTES); the secret itself is a KeySlot." .
+aq:p-rekey a aq:FrameParam ; aq:name "AOQ1_REKEY_BUDGET_FIELD_BYTES" ; aq:sizeBytes 4 ; aq:memSlot 12 ;
+    aq:budgetFrames 4096 ; aq:budgetName "AOQ1_REKEY_BUDGET_FRAMES" ;
+    rdfs:comment "Rekey counter: size const is the u32 width; AOQ1_REKEY_BUDGET_FRAMES is frames per key epoch (session.rs:41 REKEY_BUDGET = 4096)." .
+
+aq:k-send a aq:KeySlot ; aq:name "SEND_KEY" ; aq:memSlot 0 ; aq:sizeBytes 32 ; aq:exported false ;
+    rdfs:comment "Send-direction key (session.rs CTX_SEND derivation)." .
+aq:k-recv a aq:KeySlot ; aq:name "RECV_KEY" ; aq:memSlot 1 ; aq:sizeBytes 32 ; aq:exported false ;
+    rdfs:comment "Receive-direction key (session.rs CTX_RECV derivation)." .
+aq:k-secret a aq:KeySlot ; aq:name "SHARED_SECRET" ; aq:memSlot 2 ; aq:sizeBytes 32 ; aq:exported false ;
+    rdfs:comment "KEM shared secret." .
+
+aq:boundary a aq:TrustBoundary ; aq:hostSees "ciphertext-only" ;
+    aq:exportedKeySlots 0 ;
+    rdfs:comment "Host observes sealed frames (prefix, header, tag, ciphertext body); no key slot is exported." .
+
+aq:bench-throughput a aq:Benchmark ; aq:name "frame-seal-throughput" ;
+    aq:unit "bytes/s" ; aq:targetStatus "UNSET" ;
+    rdfs:comment "No target number is declared: none has been measured with a stated method. Harness reports measured values only." .
+
+aq:cap-wasi03-sockets a aq:Capability ; aq:name "wasi-0.3-sockets" ; aq:standing "UNSUPPORTED" ;
+    rdfs:comment "No local runtime verified to support WASI 0.3 sockets; guest framing stays socket-free (host moves ciphertext)." .

@@ -103,11 +103,11 @@ def court(g: Graph) -> list[str]:
     for m, (vc, a2a) in sorted(mappings.items(), key=lambda kv: str(kv[0])):
         if (vc, RDF.type, rv("ValveClass")) not in g:
             violations.append(f"{m}: valveClass {vc} not declared rv:ValveClass in union")
-        if (a2a, RDF.type, rv("RefusalClass")) in g:
-            pass
-        elif (a2a, RDF.type, URIRef(RV + "AshA2aRefusalClass")) in g:
-            pass  # tolerate either ash_a2a class parent in rv's vocabulary
-        else:
+        # either ash_a2a class parent in rv's vocabulary is admitted
+        if not (
+            (a2a, RDF.type, rv("RefusalClass")) in g
+            or (a2a, RDF.type, URIRef(RV + "AshA2aRefusalClass")) in g
+        ):
             violations.append(f"{m}: ashA2aClass {a2a} not declared a refusal class in union")
         names = {str(x) for x in g.objects(vc, rv("valveName"))} | {
             str(x) for x in g.objects(vc, rv("valveAtom"))

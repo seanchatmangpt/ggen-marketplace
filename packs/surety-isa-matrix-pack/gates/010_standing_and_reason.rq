@@ -1,0 +1,27 @@
+# MESSAGE: every IsaTarget carries a standing from the closed vocabulary and a non-empty reason.
+PREFIX sim: <https://fmam.dev/ns/surety-isa-matrix#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?t a sim:IsaTarget .
+    FILTER NOT EXISTS { ?t sim:standing ?s }
+    BIND("ISA_WITHOUT_STANDING" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a sim:IsaTarget .
+    FILTER NOT EXISTS { ?t sim:reason ?r }
+    BIND("ISA_WITHOUT_REASON" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a sim:IsaTarget ; sim:reason ?r .
+    FILTER(STRLEN(STR(?r)) = 0)
+    BIND("ISA_EMPTY_REASON" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a sim:IsaTarget ; sim:standing ?s .
+    FILTER(STR(?s) NOT IN ("ALIVE", "UNKNOWN", "BLOCKED", "UNSUPPORTED"))
+    BIND("ISA_STANDING_OUT_OF_VOCABULARY" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

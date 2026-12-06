@@ -1,0 +1,48 @@
+# MESSAGE: no action is both CONSTRUCT and DO; every action has exactly one verb class from
+# {SELECT, CONSTRUCT, DO}; only the DO verb class actuates; the policy never lets SELECT or
+# CONSTRUCT actuate. ACTION_COUNT_ZERO is the anti-vacuity branch. Any row is a refusal.
+PREFIX sap: <https://fmam.dev/ns/seat-approval#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a a sap:Action } }
+    FILTER(?n = 0)
+    BIND("ACTION_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?a a sap:Action ; sap:verbClass ?v1 , ?v2 .
+    ?v1 sap:verbName "CONSTRUCT" .
+    ?v2 sap:verbName "DO" .
+    BIND("ACTION_BOTH_CONSTRUCT_AND_DO" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a sap:Action ; sap:verbClass ?v1 , ?v2 .
+    FILTER(STR(?v1) < STR(?v2))
+    BIND("ACTION_MULTIPLE_VERB_CLASSES" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a sap:Action .
+    FILTER NOT EXISTS { ?a sap:verbClass ?v }
+    BIND("ACTION_WITHOUT_VERB_CLASS" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?v a sap:VerbClass ; sap:verbName ?nm .
+    FILTER(!(STR(?nm) IN ("SELECT", "CONSTRUCT", "DO")))
+    BIND("VERB_NAME_OUTSIDE_SET" AS ?violation)
+    BIND(STR(?nm) AS ?detail)
+  } UNION {
+    ?v a sap:VerbClass ; sap:verbName ?nm ; sap:actuates true .
+    FILTER(STR(?nm) != "DO")
+    BIND("NON_DO_VERB_ACTUATES" AS ?violation)
+    BIND(STR(?nm) AS ?detail)
+  } UNION {
+    ?p a sap:Policy ; sap:selectActuates true .
+    BIND("POLICY_SELECT_ACTUATES" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a sap:Policy ; sap:constructActuates true .
+    BIND("POLICY_CONSTRUCT_ACTUATES" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

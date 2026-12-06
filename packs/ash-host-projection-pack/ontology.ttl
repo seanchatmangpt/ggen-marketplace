@@ -1,0 +1,149 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ahx: <https://fmam.dev/ns/ash-host-projection#> .
+@prefix ahd: <https://fmam.dev/ns/ash-host-projection/domain#> .
+@prefix ahr: <https://fmam.dev/ns/ash-host-projection/resource#> .
+@prefix ahc: <https://fmam.dev/ns/ash-host-projection/capability#> .
+
+# Source of truth for the :ash_host domain/resource/capability skeleton projection (Experiment 1).
+# Provenance only (not an equality claim): domains and resources mirror
+#   /Users/sac/fmam/packs/ash_host.ttl  (5 domains; 17 shapes + StorageDurability; WebProofAssertion is
+#   referenced in the Boundary hasPart list but carries no NodeShape there), and capabilities (Ash
+#   generic actions with their FMAM opcodes) mirror the @action_ops of
+#   /Users/sac/fmam/otp/lib/fmam_otp/ash_host.ex.
+# Opcodes are NOT unique across resources in the reference (e.g. 0x0001 is shared); the unique
+# capability key is the action name, carried as ahx:flag.
+# Quarantine law: every domain authorizes :always and every resource authorize true; no template may
+# emit an authorization bypass.
+
+# ---------------------------------------------------------------- classes
+ahx:Domain a rdfs:Class ; rdfs:label "Domain" ;
+    rdfs:comment "One of the five AshHost Ash domains." .
+ahx:Resource a rdfs:Class ; rdfs:label "Resource" ;
+    rdfs:comment "An Ash resource registered on exactly one domain." .
+ahx:Capability a rdfs:Class ; rdfs:label "Capability" ;
+    rdfs:comment "One generic Ash action of a resource, keyed by a unique flag (the action name)." .
+
+# ---------------------------------------------------------------- properties
+ahx:moduleName a rdf:Property ; rdfs:comment "Reference Elixir module name (AshHost.*)." .
+ahx:shortName a rdf:Property ; rdfs:comment "Resource short name; unique across the pack." .
+ahx:description a rdf:Property ; rdfs:comment "One-line description; no double quotes." .
+ahx:inDomain a rdf:Property ; rdfs:comment "Domain a resource is registered on (exactly one)." .
+ahx:onResource a rdf:Property ; rdfs:comment "Resource a capability belongs to (exactly one)." .
+ahx:flag a rdf:Property ; rdfs:comment "Unique capability flag: the snake_case Ash action name." .
+ahx:opcode a rdf:Property ; rdfs:comment "FMAM opcode as 0xNNNN text." .
+ahx:authorize a rdf:Property ; rdfs:comment "Domain: the string always. Resource: boolean true." .
+ahx:allowUnregistered a rdf:Property ; rdfs:range xsd:boolean ; rdfs:comment "Domain allow_unregistered? value; must be false." .
+
+# ---------------------------------------------------------------- domains (5)
+ahd:Capability a ahx:Domain ;
+    ahx:moduleName "AshHost.Capability" ;
+    ahx:description "Runtime profile inspection, host API probes, and permission grant evaluation." ;
+    ahx:authorize "always" ; ahx:allowUnregistered false .
+ahd:Wasm a ahx:Domain ;
+    ahx:moduleName "AshHost.Wasm" ;
+    ahx:description "CAS wasm module inspection, FM-01 memory arena planning, and B=1 component streams." ;
+    ahx:authorize "always" ; ahx:allowUnregistered false .
+ahd:ModelContext a ahx:Domain ;
+    ahx:moduleName "AshHost.ModelContext" ;
+    ahx:description "document.modelContext tools, declarative forms, and receipted tool invocations." ;
+    ahx:authorize "always" ; ahx:allowUnregistered false .
+ahd:Neural a ahx:Domain ;
+    ahx:moduleName "AshHost.Neural" ;
+    ahx:description "WebNN contexts (NPU and CPU only), compiled graphs, and tensor buffers." ;
+    ahx:authorize "always" ; ahx:allowUnregistered false .
+ahd:Boundary a ahx:Domain ;
+    ahx:moduleName "AshHost.Boundary" ;
+    ahx:description "OPFS leases, non-stealable web locks, AoQ1 transport, trusted policy, passkeys, storage durability." ;
+    ahx:authorize "always" ; ahx:allowUnregistered false .
+
+# ---------------------------------------------------------------- resources (19)
+ahr:RuntimeProfile a ahx:Resource ; ahx:inDomain ahd:Capability ;
+    ahx:moduleName "AshHost.Capability.RuntimeProfile" ; ahx:shortName "RuntimeProfile" ;
+    ahx:description "Read-only host runtime and crossOriginIsolated profile inspector." ; ahx:authorize true .
+ahr:ApiProbe a ahx:Resource ; ahx:inDomain ahd:Capability ;
+    ahx:moduleName "AshHost.Capability.ApiProbe" ; ahx:shortName "ApiProbe" ;
+    ahx:description "Read-only host API probe refusing banned WebGPU and missing APIs." ; ahx:authorize true .
+ahr:PermissionGrant a ahx:Resource ; ahx:inDomain ahd:Capability ;
+    ahx:moduleName "AshHost.Capability.PermissionGrant" ; ahx:shortName "PermissionGrant" ;
+    ahx:description "Read-only permission grant evaluator." ; ahx:authorize true .
+
+ahr:WasmModule a ahx:Resource ; ahx:inDomain ahd:Wasm ;
+    ahx:moduleName "AshHost.Wasm.WasmModule" ; ahx:shortName "WasmModule" ;
+    ahx:description "CAS wasm artifact inspector enforcing the guest JSPI ban." ; ahx:authorize true .
+ahr:MemoryArena a ahx:Resource ; ahx:inDomain ahd:Wasm ;
+    ahx:moduleName "AshHost.Wasm.MemoryArena" ; ahx:shortName "MemoryArena" ;
+    ahx:description "FM-01 memory arena planner capped at 2048 pages." ; ahx:authorize true .
+ahr:ComponentStream a ahx:Resource ; ahx:inDomain ahd:Wasm ;
+    ahx:moduleName "AshHost.Wasm.ComponentStream" ; ahx:shortName "ComponentStream" ;
+    ahx:description "B=1 single-writer component stream inspector." ; ahx:authorize true .
+
+ahr:ModelContextTool a ahx:Resource ; ahx:inDomain ahd:ModelContext ;
+    ahx:moduleName "AshHost.ModelContext.ModelContextTool" ; ahx:shortName "ModelContextTool" ;
+    ahx:description "document.modelContext tool registration inspector." ; ahx:authorize true .
+ahr:DeclarativeForm a ahx:Resource ; ahx:inDomain ahd:ModelContext ;
+    ahx:moduleName "AshHost.ModelContext.DeclarativeForm" ; ahx:shortName "DeclarativeForm" ;
+    ahx:description "Declarative form validator requiring toolautosubmit false." ; ahx:authorize true .
+ahr:ToolInvocation a ahx:Resource ; ahx:inDomain ahd:ModelContext ;
+    ahx:moduleName "AshHost.ModelContext.ToolInvocation" ; ahx:shortName "ToolInvocation" ;
+    ahx:description "Tool invocation dispatch requiring FLAG_SHACL_RECEIPTED." ; ahx:authorize true .
+
+ahr:MlContext a ahx:Resource ; ahx:inDomain ahd:Neural ;
+    ahx:moduleName "AshHost.Neural.MlContext" ; ahx:shortName "MlContext" ;
+    ahx:description "WebNN context probe admitting NPU and CPU only." ; ahx:authorize true .
+ahr:CompiledGraph a ahx:Resource ; ahx:inDomain ahd:Neural ;
+    ahx:moduleName "AshHost.Neural.CompiledGraph" ; ahx:shortName "CompiledGraph" ;
+    ahx:description "Bounded compiled graph inspector." ; ahx:authorize true .
+ahr:TensorBuffer a ahx:Resource ; ahx:inDomain ahd:Neural ;
+    ahx:moduleName "AshHost.Neural.TensorBuffer" ; ahx:shortName "TensorBuffer" ;
+    ahx:description "Tensor buffer dispatch with GPU interop banned." ; ahx:authorize true .
+
+ahr:OpfsLease a ahx:Resource ; ahx:inDomain ahd:Boundary ;
+    ahx:moduleName "AshHost.Boundary.OpfsLease" ; ahx:shortName "OpfsLease" ;
+    ahx:description "Jailed OPFS lease validator." ; ahx:authorize true .
+ahr:WebLock a ahx:Resource ; ahx:inDomain ahd:Boundary ;
+    ahx:moduleName "AshHost.Boundary.WebLock" ; ahx:shortName "WebLock" ;
+    ahx:description "Web lock validator requiring steal_prohibited true." ; ahx:authorize true .
+ahr:TransportChannel a ahx:Resource ; ahx:inDomain ahd:Boundary ;
+    ahx:moduleName "AshHost.Boundary.TransportChannel" ; ahx:shortName "TransportChannel" ;
+    ahx:description "AoQ1 zero-egress transport channel validator." ; ahx:authorize true .
+ahr:TrustedPolicy a ahx:Resource ; ahx:inDomain ahd:Boundary ;
+    ahx:moduleName "AshHost.Boundary.TrustedPolicy" ; ahx:shortName "TrustedPolicy" ;
+    ahx:description "Trusted Types policy validator." ; ahx:authorize true .
+ahr:PasskeyAssertion a ahx:Resource ; ahx:inDomain ahd:Boundary ;
+    ahx:moduleName "AshHost.Boundary.PasskeyAssertion" ; ahx:shortName "PasskeyAssertion" ;
+    ahx:description "WebAuthn PRF passkey assertion, seat activation, and break-glass verifier." ; ahx:authorize true .
+ahr:StorageDurability a ahx:Resource ; ahx:inDomain ahd:Boundary ;
+    ahx:moduleName "AshHost.Boundary.StorageDurability" ; ahx:shortName "StorageDurability" ;
+    ahx:description "Storage durability state validator." ; ahx:authorize true .
+ahr:WebProofAssertion a ahx:Resource ; ahx:inDomain ahd:Boundary ;
+    ahx:moduleName "AshHost.Boundary.WebProofAssertion" ; ahx:shortName "WebProofAssertion" ;
+    ahx:description "Web proof assertion verifier (no NodeShape in ash_host.ttl; present in ash_host.ex)." ; ahx:authorize true .
+
+# ---------------------------------------------------------------- capabilities (21)
+ahc:inspect_profile a ahx:Capability ; ahx:onResource ahr:RuntimeProfile ; ahx:flag "inspect_profile" ; ahx:opcode "0x0001" .
+ahc:probe_api a ahx:Capability ; ahx:onResource ahr:ApiProbe ; ahx:flag "probe_api" ; ahx:opcode "0x0002" .
+ahc:evaluate_grant a ahx:Capability ; ahx:onResource ahr:PermissionGrant ; ahx:flag "evaluate_grant" ; ahx:opcode "0x0701" .
+
+ahc:inspect_module a ahx:Capability ; ahx:onResource ahr:WasmModule ; ahx:flag "inspect_module" ; ahx:opcode "0x0504" .
+ahc:plan_arena a ahx:Capability ; ahx:onResource ahr:MemoryArena ; ahx:flag "plan_arena" ; ahx:opcode "0x0303" .
+ahc:inspect_channel a ahx:Capability ; ahx:onResource ahr:ComponentStream ; ahx:flag "inspect_channel" ; ahx:opcode "0x0602" .
+
+ahc:inspect_tool a ahx:Capability ; ahx:onResource ahr:ModelContextTool ; ahx:flag "inspect_tool" ; ahx:opcode "0x0002" .
+ahc:validate_form a ahx:Capability ; ahx:onResource ahr:DeclarativeForm ; ahx:flag "validate_form" ; ahx:opcode "0x0408" .
+ahc:dispatch_invocation a ahx:Capability ; ahx:onResource ahr:ToolInvocation ; ahx:flag "dispatch_invocation" ; ahx:opcode "0x0003" .
+
+ahc:probe_context a ahx:Capability ; ahx:onResource ahr:MlContext ; ahx:flag "probe_context" ; ahx:opcode "0x0001" .
+ahc:inspect_graph a ahx:Capability ; ahx:onResource ahr:CompiledGraph ; ahx:flag "inspect_graph" ; ahx:opcode "0x0504" .
+ahc:dispatch_tensor a ahx:Capability ; ahx:onResource ahr:TensorBuffer ; ahx:flag "dispatch_tensor" ; ahx:opcode "0x0505" .
+
+ahc:validate_lease a ahx:Capability ; ahx:onResource ahr:OpfsLease ; ahx:flag "validate_lease" ; ahx:opcode "0x0002" .
+ahc:validate_lock a ahx:Capability ; ahx:onResource ahr:WebLock ; ahx:flag "validate_lock" ; ahx:opcode "0x0701" .
+ahc:validate_channel a ahx:Capability ; ahx:onResource ahr:TransportChannel ; ahx:flag "validate_channel" ; ahx:opcode "0x0601" .
+ahc:validate_policy a ahx:Capability ; ahx:onResource ahr:TrustedPolicy ; ahx:flag "validate_policy" ; ahx:opcode "0x0701" .
+ahc:verify_assertion a ahx:Capability ; ahx:onResource ahr:PasskeyAssertion ; ahx:flag "verify_assertion" ; ahx:opcode "0x0502" .
+ahc:activate_seat a ahx:Capability ; ahx:onResource ahr:PasskeyAssertion ; ahx:flag "activate_seat" ; ahx:opcode "0x0502" .
+ahc:break_glass_assertion a ahx:Capability ; ahx:onResource ahr:PasskeyAssertion ; ahx:flag "break_glass_assertion" ; ahx:opcode "0x0701" .
+ahc:validate_durability a ahx:Capability ; ahx:onResource ahr:StorageDurability ; ahx:flag "validate_durability" ; ahx:opcode "0x0603" .
+ahc:verify_proof a ahx:Capability ; ahx:onResource ahr:WebProofAssertion ; ahx:flag "verify_proof" ; ahx:opcode "0x0504" .

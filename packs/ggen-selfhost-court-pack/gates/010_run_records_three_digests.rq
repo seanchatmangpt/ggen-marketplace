@@ -1,0 +1,35 @@
+# MESSAGE: every ProjectionRun must record exactly one usesGenerator, ontologyDigest, packDigest and
+# outputDigest, each digest a lowercase 64-hex sha256. The COUNT sub-select always yields a row, so a
+# graph with no ProjectionRun fires NO_PROJECTION_RUN (anti-vacuity branch). Any row is a refusal.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX sdc: <https://fmam.dev/ns/selfhost-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r a sdc:ProjectionRun } }
+    FILTER(?n < 1)
+    BIND("NO_PROJECTION_RUN" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r a sdc:ProjectionRun .
+    VALUES ?p { sdc:usesGenerator sdc:ontologyDigest sdc:packDigest sdc:outputDigest }
+    FILTER NOT EXISTS { ?r ?p ?x }
+    BIND("RUN_MISSING_FIELD" AS ?violation)
+    BIND(CONCAT(STR(?r), " ", STR(?p)) AS ?detail)
+  } UNION {
+    ?r a sdc:ProjectionRun .
+    VALUES ?p { sdc:usesGenerator sdc:ontologyDigest sdc:packDigest sdc:outputDigest }
+    ?r ?p ?a , ?b .
+    FILTER(STR(?a) < STR(?b))
+    BIND("RUN_DUPLICATE_FIELD" AS ?violation)
+    BIND(CONCAT(STR(?r), " ", STR(?p)) AS ?detail)
+  } UNION {
+    ?r a sdc:ProjectionRun .
+    VALUES ?p { sdc:ontologyDigest sdc:packDigest sdc:outputDigest }
+    ?r ?p ?d .
+    FILTER(!REGEX(STR(?d), "^[0-9a-f]{64}$"))
+    BIND("RUN_MALFORMED_DIGEST" AS ?violation)
+    BIND(CONCAT(STR(?r), " ", STR(?p), " ", STR(?d)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

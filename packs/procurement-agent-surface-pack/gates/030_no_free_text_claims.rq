@@ -1,0 +1,35 @@
+# MESSAGE: no free-text security (or any) claims. An Answer carries only dcterms:identifier as a
+# literal; its claim object (schema:about) must be an IRI; a claim node carries only
+# dcterms:identifier and skos:prefLabel as literals. Any row is a refusal.
+PREFIX schema: <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?a a schema:Answer ; ?p ?o .
+    FILTER(isLiteral(?o))
+    FILTER(?p != dcterms:identifier)
+    BIND("ANSWER_LITERAL_PROPERTY" AS ?violation)
+    BIND(CONCAT(STR(?a), " ", STR(?p)) AS ?detail)
+  } UNION {
+    ?a a schema:Answer ; schema:about ?c .
+    FILTER(!isIRI(?c))
+    BIND("CLAIM_OBJECT_NOT_IRI" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a schema:Answer .
+    FILTER NOT EXISTS { ?a schema:about ?c . FILTER(isIRI(?c)) }
+    BIND("ANSWER_WITHOUT_CLAIM_IRI" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a schema:Answer ; schema:about ?c .
+    FILTER(isIRI(?c))
+    ?c ?p ?o .
+    FILTER(isLiteral(?o))
+    FILTER(?p NOT IN (dcterms:identifier, skos:prefLabel))
+    BIND("CLAIM_FREE_TEXT_PROPERTY" AS ?violation)
+    BIND(CONCAT(STR(?c), " ", STR(?p)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

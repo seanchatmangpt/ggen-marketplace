@@ -1,0 +1,38 @@
+# MESSAGE: attribute MSA is digest equality: status_u16, receipt_blake3 and RefusalDetail each carry zero repeatability and zero reproducibility variance, and Fleiss kappa required is 1.0. Any row is a refusal.
+# Anti-vacuity: the COUNT sub-select always yields a row, so an empty attribute family fires ATTRIBUTE_COUNT_NOT_3.
+PREFIX grr: <https://fmam.dev/ns/gage-rr#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a a grr:AttributeMeasurand } }
+    FILTER(?n != 3)
+    BIND("ATTRIBUTE_COUNT_NOT_3" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    VALUES ?name { "status_u16" "receipt_blake3" "RefusalDetail" }
+    FILTER NOT EXISTS { ?a a grr:AttributeMeasurand ; grr:attributeName ?name }
+    BIND("ATTRIBUTE_MISSING" AS ?violation)
+    BIND(?name AS ?detail)
+  } UNION {
+    ?a a grr:AttributeMeasurand ; grr:attributeName ?name .
+    FILTER NOT EXISTS {
+      ?a grr:repeatabilityVariance ?r ; grr:reproducibilityVariance ?p .
+      FILTER(?r = 0 && ?p = 0)
+    }
+    BIND("ATTRIBUTE_VARIANCE_NONZERO_OR_MISSING" AS ?violation)
+    BIND(?name AS ?detail)
+  } UNION {
+    ?s a grr:Study .
+    FILTER NOT EXISTS { ?s grr:fleissKappaRequired ?k . FILTER(?k = 1.0) }
+    # p_e >= 1.0: kappa is degenerate (kernel refuses, measure.rs ~2138/~2667); agreement by
+    # construction, exempt unless a kappa below 1.0 is also stated.
+    FILTER NOT EXISTS {
+      ?s grr:expectedAgreement ?pe .
+      FILTER(?pe >= 1.0)
+      FILTER NOT EXISTS { ?s grr:fleissKappaRequired ?k2 . FILTER(?k2 != 1.0) }
+    }
+    BIND("FLEISS_KAPPA_NOT_1" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

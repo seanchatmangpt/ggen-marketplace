@@ -1,0 +1,33 @@
+# MESSAGE: every Frame kind has a positive byteSize and is either at most 2953 B (QR binary-mode
+# maximum) or has a FramePlan with chunk count >= 2. The COUNT sub-select always yields a row, so
+# an empty Frame family fires FRAME_COUNT_LT_1 (anti-vacuity branch). Any row is a refusal.
+PREFIX aqr: <https://fmam.dev/ns/airgap-qr-relay#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?f) AS ?n) WHERE { ?f a aqr:Frame } }
+    FILTER(?n < 1)
+    BIND("FRAME_COUNT_LT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?f a aqr:Frame .
+    FILTER NOT EXISTS { ?f aqr:byteSize ?s }
+    BIND("FRAME_SIZE_MISSING" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?f a aqr:Frame ; aqr:byteSize ?s .
+    FILTER(?s < 1)
+    BIND("FRAME_SIZE_NOT_POSITIVE" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?f a aqr:Frame ; aqr:byteSize ?s .
+    FILTER(?s > 2953)
+    FILTER NOT EXISTS {
+      ?p a aqr:FramePlan ; aqr:planFrame ?f ; aqr:planChunkCount ?c .
+      FILTER(?c >= 2)
+    }
+    BIND("FRAME_OVER_QR_UNCHUNKED" AS ?violation)
+    BIND(CONCAT(STR(?f), " size=", STR(?s)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

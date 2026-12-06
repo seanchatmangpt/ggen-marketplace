@@ -1,0 +1,29 @@
+# MESSAGE: exactly 9 L27 DOE factors, each with exactly 3 non-empty levels (level1..level3).
+# The COUNT sub-select always yields a row, so an empty factor family fires
+# DOE_FACTOR_COUNT_NOT_9 (anti-vacuity branch).
+PREFIX bio: <https://fmam.dev/ns/aleph-omnibus-burnin#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?f) AS ?n) WHERE { ?f a bio:DOEFactor } }
+    FILTER(?n != 9)
+    BIND("DOE_FACTOR_COUNT_NOT_9" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?f a bio:DOEFactor .
+    VALUES ?p { bio:level1 bio:level2 bio:level3 }
+    FILTER NOT EXISTS {
+      ?f ?p ?v .
+      FILTER(STRLEN(STR(?v)) > 0)
+    }
+    BIND("DOE_FACTOR_LEVEL_MISSING" AS ?violation)
+    BIND(CONCAT(STR(?f), " ", STR(?p)) AS ?detail)
+  } UNION {
+    ?f a bio:DOEFactor ; ?p ?v .
+    FILTER(STRSTARTS(STR(?p), "https://fmam.dev/ns/aleph-omnibus-burnin#level"))
+    FILTER(!(?p IN (bio:level1, bio:level2, bio:level3)))
+    BIND("DOE_FACTOR_EXTRA_LEVEL" AS ?violation)
+    BIND(CONCAT(STR(?f), " ", STR(?p)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

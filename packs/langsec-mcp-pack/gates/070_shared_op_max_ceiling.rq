@@ -1,0 +1,16 @@
+# MESSAGE: verb = max ceiling across tools sharing an op. Two tools that front the same
+# lmp:opCode must carry the same verb rank, namely the highest rank among them; a tool whose verb
+# ranks below another tool on its op is a verb laundering path (a SELECT alias of a DO op) and is
+# refused. Any row is a refusal.
+PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+
+SELECT ?violation ?detail WHERE {
+  ?lowTool a lmp:McpTool ; lmp:opCode ?op ; lmp:verbClass ?lowVerb ; lmp:toolName ?lowName .
+  ?highTool a lmp:McpTool ; lmp:opCode ?op ; lmp:verbClass ?highVerb ; lmp:toolName ?highName .
+  ?lowVerb lmp:verbRank ?lowRank .
+  ?highVerb lmp:verbRank ?highRank .
+  FILTER(?highRank > ?lowRank)
+  BIND("OP_VERB_BELOW_SHARED_MAX" AS ?violation)
+  BIND(CONCAT(STR(?op), ": ", STR(?lowName), " < ", STR(?highName)) AS ?detail)
+}
+ORDER BY ?violation ?detail

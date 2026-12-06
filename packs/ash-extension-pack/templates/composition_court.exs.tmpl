@@ -192,7 +192,7 @@ defmodule {{ module_name }}CompositionCourtTest do
     end
     """
 
-    clash_module = String.to_atom("Elixir.{{ module_name }}Court.ClashDraft")
+    clash_module = :"Elixir.{{ module_name }}Court.ClashDraft"
 
     # The compiler prints the ambiguity detail to :stderr while raising a generic
     # CompileError; capture both in one pass (the rescue lives INSIDE the capture
@@ -261,11 +261,11 @@ defmodule {{ module_name }}CompositionCourtTest do
   end
 
   defp compile_modules(src, file) do
-    target = String.to_atom("Elixir." <> file)
+    target_name = "Elixir." <> file
     mods = Code.compile_string(src, file <> ".ex")
 
-    case Enum.find(mods, &match?({^target, _}, &1)) do
-      {^target, _} -> target
+    case Enum.find(mods, fn {m, _} -> Atom.to_string(m) == target_name end) do
+      {target, _} -> target
       nil -> flunk("draft #{file} did not compile into a module")
     end
   end

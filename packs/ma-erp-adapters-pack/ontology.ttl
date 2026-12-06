@@ -1,0 +1,149 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix mae:  <https://fmam.dev/ns/ma-erp-adapters#> .
+
+# Mid-market ERP assimilation overlay. Interfaces are airlock entry points: every inbound payload
+# (REST, SOAP, OData, file export) is size-capped and strictly parsed before any further
+# processing. targetConcept values are CANDIDATE FIBO/ACTUS-style mapping tokens, not claimed
+# IRIs (UNVERIFIED against any pinned FIBO or ACTUS release). Interface names are descriptive
+# labels, not verified endpoint paths.
+# Phases: observe -> shadow -> cutover.
+
+mae:ErpSystem a rdfs:Class ; rdfs:label "Mid-market ERP system" .
+mae:Interface a rdfs:Class ; rdfs:label "ERP interface (airlock entry point)" .
+
+# ---- NetSuite ----
+mae:sys_NETSUITE a mae:ErpSystem ;
+    rdfs:label "Oracle NetSuite" ;
+    mae:systemCode "NETSUITE" ;
+    mae:phase "observe" ;
+    mae:hasInterface mae:if_NETSUITE_rest, mae:if_NETSUITE_soap .
+
+mae:if_NETSUITE_rest a mae:Interface ;
+    rdfs:label "NetSuite SuiteTalk REST record service" ;
+    mae:interfaceKind "REST" ;
+    mae:interfaceName "suitetalk_rest_record" ;
+    mae:rustModule "netsuite_rest_record" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 65536 ;
+    mae:targetConcept "FIBO:LedgerEntry" .
+
+mae:if_NETSUITE_soap a mae:Interface ;
+    rdfs:label "NetSuite SuiteTalk SOAP web service" ;
+    mae:interfaceKind "SOAP" ;
+    mae:interfaceName "suitetalk_soap" ;
+    mae:rustModule "netsuite_soap" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 131072 ;
+    mae:targetConcept "FIBO:LedgerEntry" .
+
+# ---- QuickBooks ----
+mae:sys_QUICKBOOKS a mae:ErpSystem ;
+    rdfs:label "Intuit QuickBooks Online" ;
+    mae:systemCode "QUICKBOOKS" ;
+    mae:phase "observe" ;
+    mae:hasInterface mae:if_QUICKBOOKS_rest, mae:if_QUICKBOOKS_file .
+
+mae:if_QUICKBOOKS_rest a mae:Interface ;
+    rdfs:label "QuickBooks Online accounting REST API" ;
+    mae:interfaceKind "REST" ;
+    mae:interfaceName "qbo_accounting_rest" ;
+    mae:rustModule "quickbooks_rest_accounting" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 32768 ;
+    mae:targetConcept "FIBO:LedgerEntry" .
+
+mae:if_QUICKBOOKS_file a mae:Interface ;
+    rdfs:label "QuickBooks transaction list file export" ;
+    mae:interfaceKind "FileExport" ;
+    mae:interfaceName "qbo_transaction_export" ;
+    mae:rustModule "quickbooks_file_export" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 262144 ;
+    mae:targetConcept "ACTUS:PAM" .
+
+# ---- Dynamics 365 ----
+mae:sys_DYNAMICS365 a mae:ErpSystem ;
+    rdfs:label "Microsoft Dynamics 365 Finance and Operations" ;
+    mae:systemCode "DYNAMICS365" ;
+    mae:phase "shadow" ;
+    mae:hasInterface mae:if_DYNAMICS365_odata, mae:if_DYNAMICS365_file .
+
+mae:if_DYNAMICS365_odata a mae:Interface ;
+    rdfs:label "Dynamics 365 data entities OData service" ;
+    mae:interfaceKind "OData" ;
+    mae:interfaceName "d365_data_entities" ;
+    mae:rustModule "dynamics365_odata_entities" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 65536 ;
+    mae:targetConcept "FIBO:LedgerEntry" .
+
+mae:if_DYNAMICS365_file a mae:Interface ;
+    rdfs:label "Dynamics 365 data package file export" ;
+    mae:interfaceKind "FileExport" ;
+    mae:interfaceName "d365_data_package_export" ;
+    mae:rustModule "dynamics365_file_export" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 524288 ;
+    mae:targetConcept "ACTUS:PAM" .
+
+# ---- Workday ----
+mae:sys_WORKDAY a mae:ErpSystem ;
+    rdfs:label "Workday Financial Management" ;
+    mae:systemCode "WORKDAY" ;
+    mae:phase "observe" ;
+    mae:hasInterface mae:if_WORKDAY_soap, mae:if_WORKDAY_rest .
+
+mae:if_WORKDAY_soap a mae:Interface ;
+    rdfs:label "Workday web services SOAP financial operations" ;
+    mae:interfaceKind "SOAP" ;
+    mae:interfaceName "workday_ws_financial" ;
+    mae:rustModule "workday_soap_financial" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 131072 ;
+    mae:targetConcept "FIBO:LedgerEntry" .
+
+mae:if_WORKDAY_rest a mae:Interface ;
+    rdfs:label "Workday REST API" ;
+    mae:interfaceKind "REST" ;
+    mae:interfaceName "workday_rest" ;
+    mae:rustModule "workday_rest" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 65536 ;
+    mae:targetConcept "FIBO:ServiceContract" .
+
+# ---- Epicor ----
+mae:sys_EPICOR a mae:ErpSystem ;
+    rdfs:label "Epicor Kinetic" ;
+    mae:systemCode "EPICOR" ;
+    mae:phase "cutover" ;
+    mae:hasInterface mae:if_EPICOR_rest, mae:if_EPICOR_file .
+
+mae:if_EPICOR_rest a mae:Interface ;
+    rdfs:label "Epicor Kinetic REST service" ;
+    mae:interfaceKind "REST" ;
+    mae:interfaceName "kinetic_rest" ;
+    mae:rustModule "epicor_rest" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 65536 ;
+    mae:targetConcept "ACTUS:COM" .
+
+mae:if_EPICOR_file a mae:Interface ;
+    rdfs:label "Epicor query export file" ;
+    mae:interfaceKind "FileExport" ;
+    mae:interfaceName "kinetic_query_export" ;
+    mae:rustModule "epicor_file_export" ;
+    mae:airlockEntry true ;
+    mae:strictParse true ;
+    mae:sizeCap 262144 ;
+    mae:targetConcept "ACTUS:COM" .

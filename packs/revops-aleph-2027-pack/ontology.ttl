@@ -1,0 +1,128 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema:  <https://schema.org/> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix rv:      <urn:fmam:pack:revops-aleph-2027-pack:> .
+
+# =============================================================================
+# revops-aleph-2027-pack: executive-deadline routing. Public vocabularies only
+# (SKOS, Dublin Core, schema.org, ODRL); zero private namespaces. Route = skos:Concept
+# + schema:Event; SlotLease = schema:Reservation; CveUnlockDebtReport = schema:Report;
+# MaccEdpPrivateOffer = odrl:Offer; MondayStopWorkDuty = odrl:Duty;
+# AgentCard = schema:DigitalDocument. Terms reused from fmam/packs/cve_unlock_warranty.ttl
+# (cwe_unlock_mask propertyID, Seat AS-01 IRI urn:fmam:seat:as-01, odrl:Duty/odrl:inform).
+# =============================================================================
+
+rv:route-table a skos:ConceptScheme ;
+    dcterms:title "ExecutiveDeadlineRoute table" ;
+    skos:hasTopConcept rv:route-R1, rv:route-R2, rv:route-R3, rv:route-R4 .
+
+# schema:endDate = escape-by deadline; schema:validThrough = backstop deadline (optional);
+# dcterms:references = target pack IRI.
+
+rv:route-R1 a skos:Concept, schema:Event ;
+    skos:inScheme rv:route-table ;
+    dcterms:identifier "R1" ;
+    skos:notation "LEGACY_ERP_EOL" ;
+    schema:name "SAP ECC / BizTalk legacy-ERP end of life" ;
+    schema:endDate "2027-01-11"^^xsd:date ;
+    schema:validThrough "2027-12-31"^^xsd:date ;
+    dcterms:references <urn:fmam:pack:holdco-treasury-kudzu:v26.11.27> ;
+    skos:definition "BizTalk support ends 2027-01-11 and SAP ECC mainstream maintenance ends 2027-12-31; the integration estate has no supported runtime after those dates." ;
+    schema:description "Escape to Kudzu plus FFB: route the BizTalk flows first, then the SAP ECC interfaces, as admitted RDF projections rather than a rewrite." ;
+    skos:scopeNote "Evidence: per-interface cutover receipt with exact SHA; target pack holdco-treasury-kudzu." .
+
+rv:route-R2 a skos:Concept, schema:Event ;
+    skos:inScheme rv:route-table ;
+    dcterms:identifier "R2" ;
+    skos:notation "MACC_EDP_UNBURNED_COMMIT" ;
+    schema:name "MACC / EDP unburned commit" ;
+    schema:endDate "2027-01-12"^^xsd:date ;
+    dcterms:references <urn:fmam:pack:p28-sil-marketplace:v26.11.30> ;
+    skos:definition "Unburned MACC or EDP commit expires unspent while EU Data Act switching and egress rules apply from 2027-01-12." ;
+    schema:description "Convert the unburned commit into a local BI workload under a private odrl:Offer, with a Monday stop-work duty on the spend." ;
+    skos:scopeNote "Evidence: private offer Turtle with odrl:permission and odrl:duty; target pack p28-sil-marketplace." .
+
+rv:route-R3 a skos:Concept, schema:Event ;
+    skos:inScheme rv:route-table ;
+    dcterms:identifier "R3" ;
+    skos:notation "EU_CRA_CYBER_INSURANCE" ;
+    schema:name "EU CRA and cyber-insurance" ;
+    schema:endDate "2027-12-11"^^xsd:date ;
+    dcterms:references <urn:fmam:pack:cve-unlock-warranty:v26.11.30> ;
+    skos:definition "EU Cyber Resilience Act CE-marking obligations apply 2027-12-11; insurers price on exploitable-vulnerability evidence." ;
+    schema:description "Publish VEX and claim the parametric warranty tier only while cwe_unlock_mask == 0." ;
+    skos:scopeNote "Evidence: CveUnlockDebtReport baseline cwe_unlock_mask 0; target pack cve-unlock-warranty." .
+
+rv:route-R4 a skos:Concept, schema:Event ;
+    skos:inScheme rv:route-table ;
+    dcterms:identifier "R4" ;
+    skos:notation "UNGOVERNED_AI_AGENTS" ;
+    schema:name "Ungoverned AI agents" ;
+    schema:endDate "2027-12-11"^^xsd:date ;
+    dcterms:references <urn:fmam:pack:ash-host:v26.11.29> ;
+    skos:definition "Agents embedded in CE-marked products fall under the same 2027-12-11 CRA date; an agent that can SELECT, CONSTRUCT and DO under one credential is ungoverned." ;
+    schema:description "Enforce SELECT != CONSTRUCT != DO; consequential DO flows only through Seat AS-01." ;
+    skos:scopeNote "Evidence: SELECT, CONSTRUCT and DO hold separate authority; Seat AS-01 (urn:fmam:seat:as-01) signs DO; target pack ash-host." .
+
+# SlotLease: 48h discovery slot, 24h stop-work slot.
+
+rv:lease-48h a schema:Reservation ;
+    dcterms:identifier "SL-48" ;
+    schema:name "48h executive discovery slot" ;
+    schema:duration "PT48H" ;
+    schema:additionalProperty [ schema:propertyID "lease_hours" ; schema:value 48 ] .
+
+rv:lease-24h a schema:Reservation ;
+    dcterms:identifier "SL-24" ;
+    schema:name "24h stop-work slot" ;
+    schema:duration "PT24H" ;
+    schema:additionalProperty [ schema:propertyID "lease_hours" ; schema:value 24 ] .
+
+# CveUnlockDebtReport: cwe_unlock_mask baseline (bits 10..31 reserved, must be 0).
+
+rv:cve-unlock-debt-report a schema:Report ;
+    dcterms:identifier "cve-unlock-debt-report" ;
+    schema:name "CVE unlock debt report" ;
+    dcterms:references <urn:fmam:pack:cve-unlock-warranty:v26.11.30> ;
+    schema:additionalProperty [ schema:propertyID "cwe_unlock_mask" ; schema:value 0 ] .
+
+# MondayStopWorkDuty.
+
+rv:monday-stop-work a odrl:Duty ;
+    dcterms:identifier "monday-stop-work" ;
+    odrl:action odrl:inform ;
+    dcterms:description "Every Monday the operator reviews burn against the commit and issues a stop-work notice on any workload without a lawful permission." ;
+    schema:repeatFrequency "P1W" ;
+    schema:byDay schema:Monday .
+
+# MaccEdpPrivateOffer.
+
+rv:macc-edp-private-offer a odrl:Offer ;
+    odrl:uid rv:macc-edp-private-offer ;
+    odrl:assigner <urn:fmam:party:aleph-vendor> ;
+    odrl:permission [
+        a odrl:Permission ;
+        odrl:action odrl:use ;
+        odrl:target <urn:fmam:asset:local-bi-workload> ;
+        odrl:constraint [
+            odrl:leftOperand odrl:dateTime ;
+            odrl:operator odrl:lt ;
+            odrl:rightOperand "2027-01-12T00:00:00Z"^^xsd:dateTime
+        ] ;
+        odrl:duty rv:monday-stop-work
+    ] .
+
+# AgentCard: served at /.well-known/agent-card.json; size cap 10 KiB.
+
+rv:agent-card a schema:DigitalDocument ;
+    dcterms:identifier "agent-card" ;
+    schema:name "revops-aleph-2027 router agent" ;
+    schema:description "Routes an executive deadline to a target pack. Read-only SELECT surface; no DO authority." ;
+    schema:url "https://fmam.dev/revops-aleph-2027" ;
+    schema:softwareVersion "26.11.29" ;
+    schema:contentUrl "/.well-known/agent-card.json" ;
+    schema:additionalProperty [ schema:propertyID "agent_card_max_bytes" ; schema:value 10240 ] .

@@ -1,0 +1,19 @@
+# MESSAGE: every Parser needs at least one Driver naming a template. The COUNT sub-select always
+# yields a row, so an empty parser family fires PARSER_COUNT_ZERO (anti-vacuity).
+# Any row is a refusal.
+PREFIX ldf: <https://fmam.dev/ns/langsec-diff-fuzz#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?p) AS ?n) WHERE { ?p a ldf:Parser } }
+    FILTER(?n = 0)
+    BIND("PARSER_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?p a ldf:Parser .
+    FILTER NOT EXISTS { ?d a ldf:Driver ; ldf:forParser ?p ; ldf:template ?t }
+    BIND("PARSER_WITHOUT_DRIVER" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

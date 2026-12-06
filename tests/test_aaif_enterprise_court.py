@@ -18,9 +18,13 @@ Disciplines (per ~/.claude/rules/testing-chicago-style.md):
 """
 from __future__ import annotations
 
+import atexit
 import base64
 import json
 import hashlib
+import os
+import shutil
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
@@ -63,7 +67,13 @@ NORMATIVE_REFUSED_PATH = [
     "ExecutionRefused",
 ]
 
-GLOBAL_TRACE_DB = Path("/tmp/aaif_chicago_trace.sqlite")
+# Private 0700 dir per run; CI that needs a stable path sets AAIF_CHICAGO_TRACE_DB.
+if os.environ.get("AAIF_CHICAGO_TRACE_DB"):
+    GLOBAL_TRACE_DB = Path(os.environ["AAIF_CHICAGO_TRACE_DB"])
+else:
+    _TRACE_DIR = tempfile.mkdtemp(prefix="aaif_chicago_")
+    atexit.register(shutil.rmtree, _TRACE_DIR, True)
+    GLOBAL_TRACE_DB = Path(_TRACE_DIR) / "aaif_chicago_trace.sqlite"
 
 
 def jcs_canonicalize(data: dict) -> bytes:

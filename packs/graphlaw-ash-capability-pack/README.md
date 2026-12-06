@@ -7,7 +7,7 @@ SHACL, ShEx, N3, Datalog, entailment or planning semantics.
 ## Identity
 
 - Semantic source: `ontology.ttl` (namespace `http://seanchatmangpt.github.io/packs/graphlaw-ash-capability#`, prefix `gac:`).
-- Registry schema consumed: `graphlaw.capability-registry/1` (identity block vendored from GraphLaw 26.10.28 @ graphlaw `095ce07`, ABI version 1; pack version 26.9.30).
+- Registry schema consumed: `graphlaw.capability-registry/1` (identity block vendored from GraphLaw 26.11.25 (registry digests in `ontology.ttl`), ABI version 1; pack version 26.11.25).
 - Digest keys: dual — `gac:surfaceBlake3`/`gac:registryBlake3` (graphlaw ≥ v26.10.28) and legacy `gac:surfaceSha256`/`gac:registrySha256`, each matching `^(blake3|sha256):[0-9a-f]{64}$` (`535f33570`, gate `gates/010_registry_identity.rq`).
 - Target language: `ex` (`targets.toml`).
 
@@ -72,12 +72,64 @@ Gates compare against `gac:opCount`; no gate hardcodes the operation count.
 | `n3` | N3 reasoning iterations, derived facts, bytes and match steps |
 | `plan` | plan size |
 | `wasm` | outstanding wasm allocation |
+| `duckdb`, `law`, `shacl` | admitted by gate 160 (scope vocabulary extension) |
+
+## Projection target (graph-driven) and namespace behavior
+
+Pack version: 26.11.25. ggen 26.11.5 has no `vars:` and no `[vars]`, and the environment is not
+part of the contract. The projection target is a fact in the consumer's graph:
+a `gac:ProjectionTarget` individual. Templates read it with `queries/target.rq` (exactly one row,
+`?namespace ?path_prefix ?copyright_holder`); single-file templates declare `for_each: "target"`
+and write `to: 'lib/{{ row.path_prefix }}/...'`. Per-operation and per-model templates select the
+same columns in their driver query (`target_ops.rq`, `target_result_ops.rq`, `target_models.rq`)
+by crossing the target pattern with the op or model rows.
+
+| Property | Default (no target facts) | Meaning |
+|---|---|---|
+| `gac:targetNamespace` | `AshGraphLaw` | root Elixir module |
+| `gac:targetPathPrefix` | `ash_graphlaw` | directory under `lib/` and telemetry app atom |
+| `gac:targetCopyrightHolder` | `graphlaw contributors` | SPDX holder in generated headers |
+
+Each property defaults independently, so a graph with no `gac:ProjectionTarget` projects the
+`AshGraphLaw` surface byte-identically to before. Declare at most one target per graph.
+
+Consumer example, `/Users/sac/graphlaw/graphlaw_ex/ontology/projection-target.ttl`:
+
+```turtle
+@prefix gac: <http://seanchatmangpt.github.io/packs/graphlaw-ash-capability#> .
+
+gac:GraphlawExTarget a gac:ProjectionTarget ;
+    gac:targetNamespace "GraphlawEx" ;
+    gac:targetPathPrefix "graphlaw_ex" ;
+    gac:targetCopyrightHolder "Sean Chatman" .
+```
+
+Namespace selects the call surface:
+
+| `namespace` | call path | refusal module | telemetry |
+|---|---|---|---|
+| `GraphlawEx` | `<ns>.Capability.call/2` | `<ns>.Capability.Refusal` | `Telemetry.admit/3` |
+| `AshGraphLaw` (and any other) | `<ns>.call/2` | `<ns>.Refusal` | `Telemetry.capability/3` |
+
+The consumer `/Users/sac/graphlaw/graphlaw_ex` adds `ontology/projection-target.ttl` (above) to
+its ontology imports and pins `pack_version = "26.11.25"`; no variables are set anywhere.
+
+## Target outputs
+
+`targets.toml` lists every output path (languages `ex`; model, enums, docs and test groups) so a
+consumer's PROJECTIONS prune is explicit: `lib/<pp>/capability.ex`, `capability/{registry,api,limits,<op>}.ex`,
+`result/{term,<op>}.ex`, `model/{enums,<model>}.ex`, `documentation/reference/**`,
+`test/generated/capability_surface_test.exs`.
 
 ## Gates
 
-Ten registry gates (010-100), seven model and limit gates (110-170) and the coverage gate
-`180_coverage_complete` (every op and native module has exactly one coverage row: GENERATED with
-artifact or UNSUPPORTED(generator-capability) with reason and note). Gates 150 and 170 are inert
+Ten registry gates (010-100), seven model and limit gates (110-170), the coverage gate
+`180_coverage_complete` and `190_refusal_kind_class_contract`. Gate 180 is ledger-conditional: op
+and module rows are required only when the graph declares a `gac:CapabilityCoverage` ledger; rows
+are GENERATED with artifact or UNSUPPORTED(generator-capability) with reason and note. Gate 190:
+every `refusal_kinds` vocabulary entry needs a `gac:RefusalKindClass` (`gac:refusalKindName`
+equal to its value, non-empty `gac:errorClass`). Gate 160 scopes: `abi duckdb hooks law n3 plan
+shacl wasm`; units: `bytes count steps firings rounds quads secs`. Gates 150 and 170 are inert
 unless the graph declares a `gac:Model` or `gac:limitCount`. UNSUPPORTED(generator-capability):
 signature verification, lease authorize, plan admit, policy validation, hook execution.
 
@@ -93,3 +145,8 @@ signature verification, lease authorize, plan admit, policy validation, hook exe
 
 Marketplace admission and ggen qualification (render plus gates) only. Semantic success is
 PARTIAL_ALIVE at most; no execution authority is granted.
+
+## See Also
+
+- `CHANGELOG.md`
+- `/Users/sac/ggen-marketplace/docs/reference/graphlaw-ash-capability-pack.md`

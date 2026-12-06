@@ -31,7 +31,8 @@ defmodule BeamPM.Codec do
     omitting `nil` fields and rendering atom-typed fields as strings.
   * `from_map/2` converts only KNOWN field-name string keys back to atom
     keys (unknown keys are dropped - no atom-table pollution), converts
-    atom-typed values via `String.to_atom/1`, and delegates to the
+    atom-typed values via `String.to_existing_atom/1` (unknown atoms yield
+    `{:error, {:invalid_atom, v}}`), and delegates to the
     generated validating constructor `BeamPM.Types.<Camel>.new/1` so
     required-field validation lives in one place.
   * `encode/1` / `decode/2` wrap the Elixir 1.18+ built-in `JSON` module.
@@ -86,16 +87,30 @@ defmodule BeamPM.Codec do
 
   defp from_known_fields(m, specs, new_fun) do
     attrs =
-      Enum.reduce(specs, %{}, fn {key, atom_key, kind}, acc ->
+      Enum.reduce_while(specs, {:ok, %{}}, fn {key, atom_key, kind}, {:ok, acc} ->
         case Map.fetch(m, key) do
-          {:ok, v} -> Map.put(acc, atom_key, convert_in(kind, v))
-          :error -> acc
+          {:ok, v} ->
+            case convert_in(kind, v) do
+              {:ok, cv} -> {:cont, {:ok, Map.put(acc, atom_key, cv)}}
+              {:error, _} = err -> {:halt, err}
+            end
+
+          :error ->
+            {:cont, {:ok, acc}}
         end
       end)
 
-    new_fun.(attrs)
+    case attrs do
+      {:ok, attrs} -> new_fun.(attrs)
+      {:error, _} = err -> err
+    end
   end
 
-  defp convert_in(:atom, v) when is_binary(v), do: String.to_atom(v)
-  defp convert_in(_kind, v), do: v
+  defp convert_in(:atom, v) when is_binary(v) do
+    {:ok, String.to_existing_atom(v)}
+  rescue
+    ArgumentError -> {:error, {:invalid_atom, v}}
+  end
+
+  defp convert_in(_kind, v), do: {:ok, v}
 end

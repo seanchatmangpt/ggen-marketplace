@@ -182,7 +182,7 @@ Tiers derive from static pack structure only; they are not qualification results
 | github-controloutcome-observation-pack | 26.8.25 | project | - | verified | Manufactures deterministic GitHub run/job/PR observations into exact-subject,... |
 | governance-gate-pack | 26.9.26 | project | - | verified | Manufactures fail-closed governance gate contracts: admitted evidence, execut... |
 | governed-runtime-adapter-pack | 0.1.0 | semantic | - | verified | Framework-neutral GGen runtime-adapter contracts for exact subject identity,... |
-| graphlaw-ash-capability-pack | 26.9.30 | projection | - | verified | Projects a typed Elixir capability surface (behaviour, registry, per-operatio... |
+| graphlaw-ash-capability-pack | 26.11.25 | projection | - | verified | Projects a typed Elixir capability surface (behaviour, registry, per-operatio... |
 | greene-licensing-case-pack | 0.1.0 | projection | - | verified | Licensing proposal packet for the strategic-doctrine executable lab, modeled... |
 | gym-autonomic-crown-pack | 26.8.28 | project | - | verified | Turns gym-ecosystem/artifacts/autonomic-crown.json from a hand-reconciled rec... |
 | gym-ci-toolchain-bblock-pack | 0.1.0 | projection | - | thin | Fortune-5 deployment building block for the gym ecosystem's CI toolchain prea... |

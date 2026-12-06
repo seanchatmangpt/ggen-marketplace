@@ -1,0 +1,30 @@
+# MESSAGE: the BLAKE3 ontology_hash check must exist exactly once, after the decode step, and the
+# Cartridge must name BLAKE3. The COUNT sub-select always yields a row, so a graph with no hash
+# check fires NO_SINGLE_HASH_CHECK_STEP (anti-vacuity branch). Any row is a refusal.
+PREFIX lsc: <https://fmam.dev/ns/langsec-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?h) AS ?n) WHERE { ?h a lsc:DecoderStep ; lsc:stepKind "hashcheck" } }
+    FILTER(?n != 1)
+    BIND("NO_SINGLE_HASH_CHECK_STEP" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?h a lsc:DecoderStep ; lsc:stepKind "hashcheck" .
+    FILTER NOT EXISTS { ?h lsc:stepOrder ?o }
+    BIND("HASH_CHECK_WITHOUT_ORDER" AS ?violation)
+    BIND(STR(?h) AS ?detail)
+  } UNION {
+    ?h a lsc:DecoderStep ; lsc:stepKind "hashcheck" ; lsc:stepOrder ?ho .
+    ?d a lsc:DecoderStep ; lsc:stepKind "decode" ; lsc:stepOrder ?do .
+    FILTER(?ho <= ?do)
+    BIND("HASH_CHECK_BEFORE_DECODE" AS ?violation)
+    BIND(STR(?h) AS ?detail)
+  } UNION {
+    ?c a lsc:Cartridge .
+    FILTER NOT EXISTS { ?c lsc:hashAlgorithm "BLAKE3" }
+    BIND("HASH_ALGORITHM_NOT_BLAKE3" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

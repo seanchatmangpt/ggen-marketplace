@@ -25,7 +25,7 @@ PACK = ROOT / "packs" / "graphlaw-ash-capability-pack"
 GATES = PACK / "gates"
 PASS = PACK / "witnesses" / "pass"
 FAIL = PACK / "witnesses" / "fail"
-PACK_VERSION = "26.9.30"
+PACK_VERSION = "26.11.25"
 
 EXPECTED_STEMS = [
     "010_registry_identity",
@@ -46,6 +46,7 @@ EXPECTED_STEMS = [
     "160_limit_scope_contract",
     "170_limit_completeness_contract",
     "180_coverage_complete",
+    "190_refusal_kind_class_contract",
 ]
 
 
@@ -157,13 +158,14 @@ def test_pack_ontology_carries_no_sample_individuals() -> None:
             """
         )
     )
-    assert individuals == []
+    # the vendored registry identity node (gate 010 subject) is the one lawful individual
+    assert [str(r[0]) for r in individuals] == ["https://graphlaw.dev/registry#registry"]
 
 
-def test_pack_version_is_26_9_30_everywhere() -> None:
+def test_pack_version_is_26_11_25_everywhere() -> None:
     manifest = tomllib.loads((PACK / "pack.toml").read_text(encoding="utf-8"))
-    assert manifest["pack"]["version"] == PACK_VERSION == "26.9.30"
-    assert "26.9.30" in (PACK / "README.md").read_text(encoding="utf-8")
+    assert manifest["pack"]["version"] == PACK_VERSION == "26.11.25"
+    assert "26.11.25" in (PACK / "README.md").read_text(encoding="utf-8")
 
 
 TYPED_MODELS = [
@@ -272,7 +274,7 @@ def test_legacy_bare_limit_still_yields_empty_metadata() -> None:
         format="turtle",
     )
     [row] = list(graph.query((PACK / "queries" / "limits.rq").read_text(encoding="utf-8")))
-    assert [str(v) for v in row] == ["max_x", "1", "", "", ""]
+    assert [str(v) for v in row] == ["max_x", "1", "", "", "", ""]
 
 
 def test_ontology_declares_the_typed_model_vocabulary() -> None:

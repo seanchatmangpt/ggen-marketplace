@@ -1,0 +1,24 @@
+# MESSAGE: the number of mut:Mutant nodes equals the Court's declared expectedMutants (80), and the family is non-empty. Any row is a refusal.
+# Anti-vacuity: COUNT sub-selects always yield a row, so an empty Mutant or Court family fires.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mut:Mutant } }
+    ?c a mut:Court ; mut:expectedMutants ?e .
+    FILTER(?n != ?e)
+    BIND("MUTANT_COUNT_MISMATCH" AS ?violation)
+    BIND(CONCAT(STR(?n), "!=", STR(?e)) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mut:Mutant } }
+    FILTER(?n = 0)
+    BIND("NO_MUTANTS" AS ?violation)
+    BIND("0" AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?c) AS ?cn) WHERE { ?c a mut:Court } }
+    FILTER(?cn = 0)
+    BIND("NO_COURT" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

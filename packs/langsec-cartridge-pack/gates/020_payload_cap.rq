@@ -1,0 +1,44 @@
+# MESSAGE: payload cap, output cap and static output slice must each be declared and be at most
+# 51,200 B. The COUNT sub-select always yields a row, so an empty Cartridge family fires
+# CARTRIDGE_COUNT_NOT_1 (anti-vacuity branch). Any row is a refusal.
+PREFIX lsc: <https://fmam.dev/ns/langsec-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a lsc:Cartridge } }
+    FILTER(?n != 1)
+    BIND("CARTRIDGE_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a lsc:Cartridge .
+    FILTER NOT EXISTS { ?c lsc:payloadCap ?p }
+    BIND("PAYLOAD_CAP_MISSING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a lsc:Cartridge ; lsc:payloadCap ?p .
+    FILTER(?p > 51200)
+    BIND("PAYLOAD_CAP_OVER_51200" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?c a lsc:Cartridge .
+    FILTER NOT EXISTS { ?c lsc:outCap ?p }
+    BIND("OUT_CAP_MISSING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a lsc:Cartridge ; lsc:outCap ?p .
+    FILTER(?p > 51200)
+    BIND("OUT_CAP_OVER_51200" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?c a lsc:Cartridge .
+    FILTER NOT EXISTS { ?c lsc:outSliceBytes ?p }
+    BIND("OUT_SLICE_MISSING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a lsc:Cartridge ; lsc:outSliceBytes ?p .
+    FILTER(?p > 51200)
+    BIND("OUT_SLICE_OVER_51200" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

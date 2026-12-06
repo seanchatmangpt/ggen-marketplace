@@ -1,0 +1,28 @@
+# MESSAGE: every interface must map to a non-empty candidate target concept token and declare
+# a kind in {REST, SOAP, OData, FileExport}. Any row is a refusal.
+PREFIX mae: <https://fmam.dev/ns/ma-erp-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?i a mae:Interface .
+    FILTER NOT EXISTS { ?i mae:targetConcept ?t }
+    BIND("TARGET_CONCEPT_MISSING" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    ?i a mae:Interface ; mae:targetConcept ?t .
+    FILTER(STRLEN(STR(?t)) = 0)
+    BIND("TARGET_CONCEPT_EMPTY" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    ?i a mae:Interface .
+    FILTER NOT EXISTS { ?i mae:interfaceKind ?k }
+    BIND("INTERFACE_KIND_MISSING" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    ?i a mae:Interface ; mae:interfaceKind ?k .
+    FILTER(STR(?k) NOT IN ("REST", "SOAP", "OData", "FileExport"))
+    BIND("INTERFACE_KIND_INVALID" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

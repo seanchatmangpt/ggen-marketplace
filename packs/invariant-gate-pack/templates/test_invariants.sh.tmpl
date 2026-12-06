@@ -47,11 +47,22 @@ expect() { # expect <desc> <want> <got>
 # Positive: unmodified tree.
 python3 "$CHECKER" --root "$REPO"; expect "real tree accepted" 0 $?
 {% for f in fixtures %}
+{%- if not (f.slug is matching("^[a-z0-9_-]+$")) %}
+echo "REFUSED: fixture slug is not [a-z0-9_-]+" >&2; exit 99 # SLUG_INVALID
+{%- elif not (f.label is matching("^[A-Za-z0-9 _.,:;()/+=-]*$")) %}
+echo "REFUSED: fixture label outside allowed charset" >&2; exit 99 # LABEL_INVALID
+{%- elif f.mutate is containing("IVG_MUTATE_EOF_7f3a9c") %}
+echo "REFUSED: fixture mutate body contains heredoc terminator" >&2; exit 99 # TERMINATOR_COLLISION
+{%- else %}
 # Fixture {{ f.slug }}: {{ f.label }}
 mkdir -p "$TMP/{{ f.slug }}"
 fixture_tree "$TMP/{{ f.slug }}"
-R="$TMP/{{ f.slug }}" S="$REPO" sh -c '{{ f.mutate }}'
+cat > "$TMP/{{ f.slug }}.mutate.sh" <<'IVG_MUTATE_EOF_7f3a9c'
+{{ f.mutate }}
+IVG_MUTATE_EOF_7f3a9c
+R="$TMP/{{ f.slug }}" S="$REPO" sh "$TMP/{{ f.slug }}.mutate.sh"
 python3 "$CHECKER" --root "$TMP/{{ f.slug }}" >/dev/null; expect "{{ f.label }}" 1 $?
+{%- endif %}
 {%- endfor %}
 echo "test_invariants: $failures failure(s)"
 [ "$failures" -eq 0 ]

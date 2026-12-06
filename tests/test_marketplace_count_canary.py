@@ -66,17 +66,17 @@ def observed():
         cwd=REPO_ROOT,
     )
     if r.returncode != 0:
-        pytest.skip(
-            "BLOCKED:validate_unavailable — scripts/marketplace.py validate "
+        return None, (
+            "`python3 scripts/marketplace.py validate` must exit 0; it "
             f"exited {r.returncode}: {r.stdout[-200:]} {r.stderr[-200:]}"
         )
     counts = _observed_counts(r.stdout)
     if counts is None:
-        pytest.skip(
-            "BLOCKED:validate_output_unparseable — validate line format "
-            f"changed; cannot extract counts from: {r.stdout[-300:]}"
+        return None, (
+            "validate output unparseable — line format changed; cannot extract "
+            f"counts from: {r.stdout[-300:]}"
         )
-    return counts
+    return counts, None
 
 
 @pytest.fixture(scope="module")
@@ -101,6 +101,9 @@ def test_manifest_self_hash_intact(manifest):
 def test_counts_match_manifest(observed, manifest):
     """Any count drift without a same-commit manifest update fails here,
     naming old -> new per field and the fix."""
+    observed, reason = observed
+    if observed is None:
+        pytest.fail(reason)
     expected = manifest["counts"]
     drift = []
     for key in SCALARS:

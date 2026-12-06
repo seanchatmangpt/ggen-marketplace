@@ -1,0 +1,33 @@
+# MESSAGE: every capability carries exactly one flag, flags are snake_case, and no flag is shared by
+# two capabilities (opcodes may repeat; flags may not). The COUNT sub-select always yields a row, so
+# an empty flag family fires FLAG_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX ahx: <https://fmam.dev/ns/ash-host-projection#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(?f) AS ?n) WHERE { ?c a ahx:Capability ; ahx:flag ?f } }
+    FILTER(?n = 0)
+    BIND("FLAG_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a ahx:Capability .
+    FILTER NOT EXISTS { ?c ahx:flag ?f }
+    BIND("FLAG_MISSING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a ahx:Capability ; ahx:flag ?a ; ahx:flag ?b .
+    FILTER(STR(?a) < STR(?b))
+    BIND("FLAG_MULTI_VALUED" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    { SELECT ?f (COUNT(DISTINCT ?c) AS ?k) WHERE { ?c a ahx:Capability ; ahx:flag ?f } GROUP BY ?f HAVING (COUNT(DISTINCT ?c) > 1) }
+    BIND("FLAG_DUPLICATE" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?c a ahx:Capability ; ahx:flag ?f .
+    FILTER(!REGEX(STR(?f), "^[a-z][a-z0-9_]*$"))
+    BIND("FLAG_NOT_SNAKE_CASE" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,40 @@
+# MESSAGE: every FrameParam must declare a positive sizeBytes and a memSlot, and no two
+# FrameParams may share a memSlot. The COUNT sub-select always yields a row, so an empty
+# FrameParam family fires FRAME_PARAM_COUNT_ZERO (anti-vacuity). Any row is a refusal.
+PREFIX aq: <https://fmam.dev/ns/aoq1-guest-framing#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?p) AS ?n) WHERE { ?p a aq:FrameParam } }
+    FILTER(?n = 0)
+    BIND("FRAME_PARAM_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam .
+    FILTER NOT EXISTS { ?p aq:sizeBytes ?s }
+    BIND("FRAME_PARAM_SIZE_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam ; aq:sizeBytes ?s .
+    FILTER(?s <= 0)
+    BIND("FRAME_PARAM_SIZE_NOT_POSITIVE" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam .
+    FILTER NOT EXISTS { ?p aq:memSlot ?m }
+    BIND("FRAME_PARAM_SLOT_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam ; aq:memSlot ?m .
+    ?q a aq:FrameParam ; aq:memSlot ?m .
+    FILTER(STR(?p) < STR(?q))
+    BIND("FRAME_PARAM_SLOT_SHARED" AS ?violation)
+    BIND(CONCAT(STR(?p), " ", STR(?q)) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam .
+    FILTER NOT EXISTS { ?p aq:name ?nm }
+    BIND("FRAME_PARAM_NAME_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

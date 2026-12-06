@@ -1,0 +1,37 @@
+@prefix lsc: <https://fmam.dev/ns/langsec-cartridge#> .
+@prefix ex: <https://example.org/langsec-cartridge/fail/> .
+
+# One fail witness per gate stem (exact-stem court); each vector below trips a distinct branch.
+ex:code_E502 lsc:code "E502" .
+ex:rule_ok a lsc:Rule ; lsc:ruleId "R02" ; lsc:reason "bad magic" ; lsc:refusesWith ex:code_E502 .
+# Incomplete rule: ruleId only (no reason, no refusesWith/code).
+ex:rule_incomplete a lsc:Rule ; lsc:ruleId "R99" .
+
+# REFUSE_VECTOR_WITHOUT_RULE (original deliberate violation).
+ex:v_magic a lsc:Vector ; lsc:vectorId "V-R02" ; lsc:vectorKind "envelope_parse" ;
+    lsc:mutateOffset 0 ; lsc:mutateHex "00" ; lsc:expect "refuse" .
+
+# VECTOR_RULE_INCOMPLETE.
+ex:v_incomplete a lsc:Vector ; lsc:vectorId "V-INCOMPLETE" ; lsc:vectorKind "envelope_parse" ;
+    lsc:truncateTo 47 ; lsc:expect "refuse" ; lsc:expectRule ex:rule_incomplete .
+
+# VECTOR_KIND_UNKNOWN.
+ex:v_kind a lsc:Vector ; lsc:vectorId "V-KIND" ; lsc:vectorKind "gzip_decode" ; lsc:expect "accept" .
+
+# VECTOR_PAYLOAD_MISSING: brotli_prefilter without inputHex.
+ex:v_br_nopayload a lsc:Vector ; lsc:vectorId "V-BR-NOPAYLOAD" ; lsc:vectorKind "brotli_prefilter" ;
+    lsc:expect "accept" .
+
+# VECTOR_PAYLOAD_MISSING: envelope_parse refuse with mutateOffset but no mutateHex, no truncateTo.
+ex:v_env_halfmutate a lsc:Vector ; lsc:vectorId "V-ENV-HALF" ; lsc:vectorKind "envelope_parse" ;
+    lsc:mutateOffset 4 ; lsc:expect "refuse" ; lsc:expectRule ex:rule_ok .
+
+# VECTOR_PAYLOAD_MISSING: zstd_decode accept without expectOutLen.
+ex:v_zs_nooutlen a lsc:Vector ; lsc:vectorId "V-ZS-NOOUTLEN" ; lsc:vectorKind "zstd_decode" ;
+    lsc:inputHex "28B52FFD2000010000" ; lsc:expect "accept" .
+
+# VECTOR_ID_DUPLICATE: two vectors share one vectorId.
+ex:v_dup_a a lsc:Vector ; lsc:vectorId "V-DUP" ; lsc:vectorKind "brotli_prefilter" ;
+    lsc:inputHex "0003" ; lsc:expect "accept" .
+ex:v_dup_b a lsc:Vector ; lsc:vectorId "V-DUP" ; lsc:vectorKind "brotli_prefilter" ;
+    lsc:inputHex "2103" ; lsc:expect "accept" .

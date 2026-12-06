@@ -1,0 +1,32 @@
+# MESSAGE: a SUPPORTED construct must name a DuckDB equivalent and non-empty evidence citing
+# the SQL gate code or an in-tree test. Any row is a refusal.
+PREFIX sqd: <https://fmam.dev/ns/snowflake-sql-dialect#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s .
+    FILTER(STR(?s) = "SUPPORTED")
+    FILTER NOT EXISTS { ?c sqd:evidence ?e }
+    BIND("SUPPORTED_WITHOUT_EVIDENCE" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s ; sqd:evidence ?e .
+    FILTER(STR(?s) = "SUPPORTED")
+    FILTER(STRLEN(STR(?e)) = 0)
+    BIND("SUPPORTED_EMPTY_EVIDENCE" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s ; sqd:evidence ?e .
+    FILTER(STR(?s) = "SUPPORTED")
+    FILTER(!CONTAINS(STR(?e), "bank_02_data.rs"))
+    BIND("SUPPORTED_EVIDENCE_NOT_GATE_CITED" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s .
+    FILTER(STR(?s) = "SUPPORTED")
+    FILTER NOT EXISTS { ?c sqd:duckdbEquivalent ?q }
+    BIND("SUPPORTED_WITHOUT_DUCKDB_EQUIVALENT" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

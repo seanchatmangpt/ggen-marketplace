@@ -49,21 +49,25 @@ to_map(R) when element(1, R) =:= {{ r.record_name }} ->
 %% from_map/2: rebuild a record from a binary-keyed map. Only KNOWN
 %% field-name binaries are converted to atom keys (unknown binary keys are
 %% dropped, so no atom-table pollution from untrusted input); atom-typed
-%% field values are converted with binary_to_atom/2. The atom-keyed map is
+%% field values are converted with binary_to_existing_atom/2 (unknown -> {error, {unknown_atom, V}}). The atom-keyed map is
 %% then delegated to beam4pm_mcp_contracts:new_<record>/1 so required-field
 %% validation lives in exactly one place.
 -spec from_map(atom(), #{binary() => term()}) ->
           {ok, known_record()}
         | {error, {missing_field, atom()}}
-        | {error, {unknown_record, atom()}}.
+        | {error, {unknown_record, atom()}}
+        | {error, {unknown_atom, binary()}}.
 {%- for r in records %}
 {%- set rfields = fields | filter(attribute="record_name", value=r.record_name) %}
 from_map({{ r.record_name }}, Map) when is_map(Map) ->
-    beam4pm_mcp_contracts:new_{{ r.record_name }}(take_known(Map, [
+    try beam4pm_mcp_contracts:new_{{ r.record_name }}(take_known(Map, [
 {%- for f in rfields %}
         {<<"{{ f.wire_name }}">>, {{ f.field_name }}, {% if f.field_type == "atom" %}atom{% else %}plain{% endif %}}{% if not loop.last %},{% endif %}
 {%- endfor %}
-    ]));
+    ]))
+    catch
+        throw:{unknown_atom, UnknownAtom} -> {error, {unknown_atom, UnknownAtom}}
+    end;
 {%- endfor %}
 from_map(RecordName, Map) when is_atom(RecordName), is_map(Map) ->
     {error, {unknown_record, RecordName}}.
@@ -111,5 +115,8 @@ take_known(Map, Specs) ->
         Specs).
 
 -spec from_json_value('atom' | 'plain', term()) -> term().
-from_json_value(atom, Value) when is_binary(Value) -> binary_to_atom(Value, utf8);
+from_json_value(atom, Value) when is_binary(Value) ->
+    try binary_to_existing_atom(Value, utf8)
+    catch error:badarg -> throw({unknown_atom, Value})
+    end;
 from_json_value(plain, Value) -> Value.

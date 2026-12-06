@@ -1,0 +1,30 @@
+# MESSAGE: every rpl:Status must carry a name and a code text, and the code must be within the
+# fmam_abi response set {0x0000, 0xE501..0xE50A}. The COUNT sub-select always yields a row, so an
+# empty Status family fires STATUS_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX rpl: <https://fmam.dev/ns/counterfactual-replay#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a rpl:Status } }
+    FILTER(?n = 0)
+    BIND("STATUS_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s a rpl:Status .
+    FILTER NOT EXISTS { ?s rpl:code ?c }
+    BIND("STATUS_WITHOUT_CODE" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a rpl:Status .
+    FILTER NOT EXISTS { ?s rpl:name ?m }
+    BIND("STATUS_WITHOUT_NAME" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a rpl:Status ; rpl:code ?c .
+    FILTER(!(STR(?c) IN ("0x0000", "0xE501", "0xE502", "0xE503", "0xE504", "0xE505",
+                         "0xE506", "0xE507", "0xE508", "0xE509", "0xE50A")))
+    BIND("STATUS_OUTSIDE_REFUSAL_CODE_SET" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

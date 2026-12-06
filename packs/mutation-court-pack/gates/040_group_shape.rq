@@ -1,0 +1,34 @@
+# MESSAGE: every mut:Group has exactly the Court's expectedGroupSize members (5), every mut:Mutant belongs to a group, and the group stratum equals ceil(seq / groupSize). Any row is a refusal.
+# Anti-vacuity: an empty Group family fires NO_GROUPS.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?c a mut:Court ; mut:expectedGroupSize ?size .
+    { SELECT ?g (COUNT(DISTINCT ?m) AS ?n) WHERE {
+        ?g a mut:Group .
+        OPTIONAL { ?m a mut:Mutant ; mut:inGroup ?g }
+      } GROUP BY ?g }
+    FILTER(?n != ?size)
+    BIND("GROUP_SIZE_MISMATCH" AS ?violation)
+    BIND(CONCAT(STR(?g), "=", STR(?n)) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:inGroup ?g }
+    BIND("MUTANT_WITHOUT_GROUP" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?c a mut:Court ; mut:expectedGroupSize ?size .
+    ?m a mut:Mutant ; mut:seq ?s ; mut:inGroup ?g .
+    ?g mut:groupOrder ?o .
+    FILTER(?o != CEIL(?s / ?size))
+    BIND("GROUP_STRATUM_MISMATCH" AS ?violation)
+    BIND(CONCAT(STR(?m), " seq=", STR(?s), " order=", STR(?o)) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?g) AS ?gn) WHERE { ?g a mut:Group } }
+    FILTER(?gn = 0)
+    BIND("NO_GROUPS" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

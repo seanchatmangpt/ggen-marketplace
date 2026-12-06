@@ -1,0 +1,83 @@
+# MESSAGE: every conformance vector must carry a kind (envelope_parse|brotli_prefilter|zstd_decode)
+# and an expect of accept|refuse; ids are unique; a refuse vector must name an lsc:expectRule that
+# is a defined lsc:Rule carrying ruleId, reason and a refusesWith target with an lsc:code; each
+# kind must carry the payload fields its runner needs. The COUNT sub-select always yields a row,
+# so an empty vector family fires VECTOR_COUNT_ZERO (anti-vacuity branch).
+# Any row is a refusal.
+PREFIX lsc: <https://fmam.dev/ns/langsec-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?v) AS ?n) WHERE { ?v a lsc:Vector } }
+    FILTER(?n = 0)
+    BIND("VECTOR_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?v a lsc:Vector .
+    FILTER NOT EXISTS { ?v lsc:vectorKind ?k }
+    BIND("VECTOR_WITHOUT_KIND" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a lsc:Vector .
+    FILTER NOT EXISTS { ?v lsc:expect ?e }
+    BIND("VECTOR_WITHOUT_EXPECT" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:expect ?e .
+    FILTER(!(STR(?e) IN ("accept", "refuse")))
+    BIND("VECTOR_EXPECT_NOT_ACCEPT_OR_REFUSE" AS ?violation)
+    BIND(CONCAT(STR(?v), " ", STR(?e)) AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:expect "refuse" .
+    FILTER NOT EXISTS { ?v lsc:expectRule ?r }
+    BIND("REFUSE_VECTOR_WITHOUT_RULE" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:expectRule ?r .
+    FILTER NOT EXISTS { ?r a lsc:Rule }
+    BIND("VECTOR_RULE_UNDEFINED" AS ?violation)
+    BIND(CONCAT(STR(?v), " -> ", STR(?r)) AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:expectRule ?r .
+    ?r a lsc:Rule .
+    FILTER(
+      NOT EXISTS { ?r lsc:ruleId ?rid } ||
+      NOT EXISTS { ?r lsc:reason ?rsn } ||
+      NOT EXISTS { ?r lsc:refusesWith ?rc . ?rc lsc:code ?cd }
+    )
+    BIND("VECTOR_RULE_INCOMPLETE" AS ?violation)
+    BIND(CONCAT(STR(?v), " -> ", STR(?r)) AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:vectorKind ?k .
+    FILTER(!(STR(?k) IN ("envelope_parse", "brotli_prefilter", "zstd_decode")))
+    BIND("VECTOR_KIND_UNKNOWN" AS ?violation)
+    BIND(CONCAT(STR(?v), " kind ", STR(?k)) AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:vectorKind ?k .
+    FILTER(STR(?k) IN ("brotli_prefilter", "zstd_decode"))
+    FILTER NOT EXISTS { ?v lsc:inputHex ?ih }
+    BIND("VECTOR_PAYLOAD_MISSING" AS ?violation)
+    BIND(CONCAT(STR(?v), " ", STR(?k), " without inputHex") AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:vectorKind "envelope_parse" ; lsc:expect "refuse" .
+    FILTER NOT EXISTS { ?v lsc:truncateTo ?tt }
+    FILTER(
+      NOT EXISTS { ?v lsc:mutateOffset ?mo } ||
+      NOT EXISTS { ?v lsc:mutateHex ?mh }
+    )
+    BIND("VECTOR_PAYLOAD_MISSING" AS ?violation)
+    BIND(CONCAT(STR(?v), " envelope_parse refuse without truncateTo or mutateOffset+mutateHex") AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:vectorKind "zstd_decode" ; lsc:expect "accept" .
+    FILTER NOT EXISTS { ?v lsc:expectOutLen ?ol }
+    BIND("VECTOR_PAYLOAD_MISSING" AS ?violation)
+    BIND(CONCAT(STR(?v), " zstd_decode accept without expectOutLen") AS ?detail)
+  } UNION {
+    ?v a lsc:Vector ; lsc:vectorId ?id .
+    ?w a lsc:Vector ; lsc:vectorId ?id .
+    FILTER(STR(?v) < STR(?w))
+    BIND("VECTOR_ID_DUPLICATE" AS ?violation)
+    BIND(STR(?id) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

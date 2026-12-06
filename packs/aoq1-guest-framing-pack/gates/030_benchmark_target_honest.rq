@@ -1,0 +1,43 @@
+# MESSAGE: a Benchmark is in bytes/s and states targetStatus SET or UNSET. SET requires a
+# positive targetBytesPerSec; UNSET forbids one (no invented numbers). Empty Benchmark family
+# fires BENCHMARK_COUNT_ZERO (anti-vacuity). Any row is a refusal.
+PREFIX aq: <https://fmam.dev/ns/aoq1-guest-framing#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?b) AS ?n) WHERE { ?b a aq:Benchmark } }
+    FILTER(?n = 0)
+    BIND("BENCHMARK_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?b a aq:Benchmark .
+    FILTER NOT EXISTS { ?b aq:unit "bytes/s" }
+    BIND("BENCHMARK_UNIT_NOT_BYTES_PER_S" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  } UNION {
+    ?b a aq:Benchmark .
+    FILTER NOT EXISTS { ?b aq:targetStatus ?s }
+    BIND("BENCHMARK_STATUS_MISSING" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  } UNION {
+    ?b a aq:Benchmark ; aq:targetStatus ?s .
+    FILTER(?s != "SET" && ?s != "UNSET")
+    BIND("BENCHMARK_STATUS_UNKNOWN" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?b a aq:Benchmark ; aq:targetStatus "SET" .
+    FILTER NOT EXISTS { ?b aq:targetBytesPerSec ?t }
+    BIND("BENCHMARK_TARGET_MISSING_WHEN_SET" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  } UNION {
+    ?b a aq:Benchmark ; aq:targetStatus "SET" ; aq:targetBytesPerSec ?t .
+    FILTER(?t <= 0)
+    BIND("BENCHMARK_TARGET_NOT_POSITIVE" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?b a aq:Benchmark ; aq:targetStatus "UNSET" ; aq:targetBytesPerSec ?t .
+    BIND("BENCHMARK_TARGET_INVENTED_WHEN_UNSET" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

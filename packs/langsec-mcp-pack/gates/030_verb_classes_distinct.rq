@@ -1,0 +1,57 @@
+# MESSAGE: SELECT != CONSTRUCT != DO. Exactly three VerbClass individuals, one per required
+# IRI, each with a unique name and a unique rank, strictly ordered SELECT < CONSTRUCT < DO, and
+# no lmp:impliesVerb edge between any two (no verb subsumes another). Any row is a refusal.
+PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?v) AS ?cnt) WHERE { ?v a lmp:VerbClass } }
+    FILTER(?cnt != 3)
+    BIND("VERB_CLASS_COUNT_NOT_3" AS ?violation)
+    BIND(STR(?cnt) AS ?detail)
+  } UNION {
+    VALUES ?req { lmp:verb_SELECT lmp:verb_CONSTRUCT lmp:verb_DO }
+    FILTER NOT EXISTS { ?req a lmp:VerbClass }
+    BIND("VERB_CLASS_MISSING" AS ?violation)
+    BIND(STR(?req) AS ?detail)
+  } UNION {
+    ?v a lmp:VerbClass .
+    FILTER NOT EXISTS { ?v lmp:verbName ?nm }
+    BIND("VERB_NAME_MISSING" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a lmp:VerbClass .
+    FILTER NOT EXISTS { ?v lmp:verbRank ?rk }
+    BIND("VERB_RANK_MISSING" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?a a lmp:VerbClass ; lmp:verbName ?nm .
+    ?b a lmp:VerbClass ; lmp:verbName ?nm .
+    FILTER(STR(?a) < STR(?b))
+    BIND("VERB_NAME_COLLISION" AS ?violation)
+    BIND(CONCAT(STR(?a), " = ", STR(?b)) AS ?detail)
+  } UNION {
+    ?a a lmp:VerbClass ; lmp:verbRank ?rk .
+    ?b a lmp:VerbClass ; lmp:verbRank ?rk .
+    FILTER(STR(?a) < STR(?b))
+    BIND("VERB_RANK_COLLISION" AS ?violation)
+    BIND(CONCAT(STR(?a), " = ", STR(?b)) AS ?detail)
+  } UNION {
+    lmp:verb_SELECT lmp:verbRank ?lo .
+    lmp:verb_CONSTRUCT lmp:verbRank ?hi .
+    FILTER(?lo >= ?hi)
+    BIND("VERB_ORDER_SELECT_NOT_BELOW_CONSTRUCT" AS ?violation)
+    BIND(CONCAT(STR(?lo), " >= ", STR(?hi)) AS ?detail)
+  } UNION {
+    lmp:verb_CONSTRUCT lmp:verbRank ?lo .
+    lmp:verb_DO lmp:verbRank ?hi .
+    FILTER(?lo >= ?hi)
+    BIND("VERB_ORDER_CONSTRUCT_NOT_BELOW_DO" AS ?violation)
+    BIND(CONCAT(STR(?lo), " >= ", STR(?hi)) AS ?detail)
+  } UNION {
+    ?a lmp:impliesVerb ?b .
+    BIND("VERB_IMPLICATION_FORBIDDEN" AS ?violation)
+    BIND(CONCAT(STR(?a), " -> ", STR(?b)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

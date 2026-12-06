@@ -202,6 +202,9 @@ def main(argv=None):
         return 2
 
     report = check_root(root)
+    if report["files"] == 0:
+        print(f"SUBJECT_MISSING:DOC_LINKS:no markdown files under {root}", file=sys.stderr)
+        return 2
     print(json.dumps(report, indent=2 if args.pretty else None))
     return 1 if report["broken"] else 0
 

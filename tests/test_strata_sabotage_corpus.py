@@ -236,12 +236,12 @@ def test_inventory_gate_fail_closed() -> None:
     )
 
 
-def test_inventory_names_are_real_and_unique() -> None:
+def test_inventory_names_are_real_and_unique(tmp_path: Path) -> None:
     """Every documented twin test name exists in the compiled module
     (rust packs) / compiled Elixir surface (valve pack)."""
     if not _rustc_available():
         pytest.skip("BLOCKED: rustc not on PATH")
-    outdir = Path("/tmp/l92-corpus") / "inventory"
+    outdir = tmp_path / "inventory"
     outdir.mkdir(parents=True, exist_ok=True)
     for pack in sorted(TWIN_INVENTORY):
         if pack == "strata-valve-pack":
@@ -264,12 +264,12 @@ def test_inventory_names_are_real_and_unique() -> None:
             assert t in names, "%s: twin test %s not in %s" % (pack, t, module)
 
 
-def test_each_pack_representative_twin_is_caught() -> None:
+def test_each_pack_representative_twin_is_caught(tmp_path: Path) -> None:
     """Re-run ONE representative twin per pack (real rustc + real binary for
     Rust packs; real elixirc + real elixir for the valve pack)."""
     if not _rustc_available():
         pytest.skip("BLOCKED: rustc not on PATH")
-    outdir = Path("/tmp/l92-corpus") / "twins"
+    outdir = tmp_path / "twins"
     outdir.mkdir(parents=True, exist_ok=True)
     for pack in sorted(TWIN_INVENTORY):
         if pack == "strata-valve-pack":

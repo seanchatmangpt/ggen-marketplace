@@ -1,0 +1,45 @@
+# MESSAGE: exactly one TrustBoundary; host sees ciphertext-only; exportedKeySlots is 0; no
+# KeySlot is exported and every KeySlot states aq:exported explicitly. At least one KeySlot
+# must exist (anti-vacuity: an empty key family would trivially list zero exports).
+# Any row is a refusal.
+PREFIX aq: <https://fmam.dev/ns/aoq1-guest-framing#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?b) AS ?n) WHERE { ?b a aq:TrustBoundary } }
+    FILTER(?n != 1)
+    BIND("TRUST_BOUNDARY_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?b a aq:TrustBoundary .
+    FILTER NOT EXISTS { ?b aq:hostSees "ciphertext-only" }
+    BIND("HOST_SEES_NOT_CIPHERTEXT_ONLY" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  } UNION {
+    ?b a aq:TrustBoundary .
+    FILTER NOT EXISTS { ?b aq:exportedKeySlots ?e }
+    BIND("EXPORTED_KEY_SLOTS_MISSING" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  } UNION {
+    ?b a aq:TrustBoundary ; aq:exportedKeySlots ?e .
+    FILTER(?e != 0)
+    BIND("EXPORTED_KEY_SLOTS_NONZERO" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?k a aq:KeySlot ; aq:exported ?x .
+    FILTER(?x != false)
+    BIND("KEY_SLOT_EXPORTED" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  } UNION {
+    ?k a aq:KeySlot .
+    FILTER NOT EXISTS { ?k aq:exported ?x }
+    BIND("KEY_SLOT_EXPORT_UNSTATED" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?k) AS ?kn) WHERE { ?k a aq:KeySlot } }
+    FILTER(?kn = 0)
+    BIND("KEY_SLOT_COUNT_ZERO" AS ?violation)
+    BIND(STR(?kn) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

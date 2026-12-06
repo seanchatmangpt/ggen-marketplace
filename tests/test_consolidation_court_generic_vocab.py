@@ -25,6 +25,10 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import consolidation_court as cc  # noqa: E402
 
+if not cc.RDFLIB_AVAILABLE:
+    pytest.skip("rdflib missing: ci/requirements.txt pins rdflib==7.1.4",
+                allow_module_level=True)
+
 
 def _write_ttl(tmp_path: Path, name: str, text: str) -> Path:
     path = tmp_path / name
@@ -152,7 +156,10 @@ def test_real_wasm4pm_pair_no_longer_shares_vocabulary_after_fix():
     pack_a = REPO_ROOT / "packs" / "wasm4pm-algorithms-pack"
     pack_b = REPO_ROOT / "packs" / "wasm4pm-breed-provenance-pack"
     if not pack_a.is_dir() or not pack_b.is_dir():
-        pytest.skip("wasm4pm-algorithms-pack/wasm4pm-breed-provenance-pack not present on disk")
+        pytest.skip(
+            "LOUD_SKIP (pytest skip): prerequisite pack dirs missing: "
+            f"{pack_a} (present={pack_a.is_dir()}), {pack_b} (present={pack_b.is_dir()})"
+        )
 
     vocab_a = cc.rdf_vocabulary_set(cc.ontology_files(pack_a))
     vocab_b = cc.rdf_vocabulary_set(cc.ontology_files(pack_b))

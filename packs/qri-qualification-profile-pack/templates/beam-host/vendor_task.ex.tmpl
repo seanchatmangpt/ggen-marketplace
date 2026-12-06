@@ -103,6 +103,9 @@ defmodule Mix.Tasks.{{ p.task_root }}.Vendor do
   @switches [from: :string, check: :boolean]
   @manifest_schema "{{ p.manifest_schema }}"
   @max_redirects {{ lim_max_redirects }}
+  # Size caps; override via Application env :max_artifact_bytes / :max_manifest_bytes.
+  @max_artifact_bytes 134_217_728
+  @max_manifest_bytes 4_194_304
 
   @doc """
   Runs the task with raw `argv`. Returns `:ok`; raises `Mix.Error` with a `[code]` prefix on
@@ -137,8 +140,30 @@ defmodule Mix.Tasks.{{ p.task_root }}.Vendor do
     end
   end
 
+  # Stats the file BEFORE reading so an oversized path is never loaded.
+  defp read_capped(path, max) do
+    case File.stat(path) do
+      {:ok, %{type: :regular, size: size}} when size <= max -> File.read(path)
+      {:ok, %{type: :regular, size: size}} -> {:error, {:too_large, size, max}}
+      {:ok, _} -> {:error, :not_regular}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp max_artifact, do: Application.get_env(:{{ p.app }}, :max_artifact_bytes, @max_artifact_bytes)
+  defp max_manifest, do: Application.get_env(:{{ p.app }}, :max_manifest_bytes, @max_manifest_bytes)
+
+  # Constant-memory sha256 of a file (64 KiB chunks).
+  defp sha256_file(path) do
+    path
+    |> File.stream!([], 65_536)
+    |> Enum.reduce(:crypto.hash_init(:sha256), &:crypto.hash_update(&2, &1))
+    |> :crypto.hash_final()
+    |> Base.encode16(case: :lower)
+  end
+
   defp read_manifest!(path) do
-    with {:ok, raw} <- File.read(path),
+    with {:ok, raw} <- read_capped(path, max_manifest()),
          {:ok, %{"schema" => @manifest_schema, "artifact" => %{"file" => f, "sha256" => s, "url" => u}} = m}
          when is_binary(f) and is_binary(s) and is_binary(u) <- Jason.decode(raw) do
       m
@@ -149,12 +174,20 @@ defmodule Mix.Tasks.{{ p.task_root }}.Vendor do
   end
 
   defp check!(target, pin) do
-    case File.read(target) do
-      {:ok, bytes} ->
-        case sha256_hex(bytes) do
+    max = max_artifact()
+
+    case File.stat(target) do
+      {:ok, %{type: :regular, size: size}} when size <= max ->
+        case sha256_file(target) do
           ^pin -> Mix.shell().info("{{ wasm_file }} OK sha256=#{pin}")
           actual -> Mix.raise("[wasm_digest_mismatch] #{target}\n  pinned=#{pin}\n  actual=#{actual}")
         end
+
+      {:ok, %{type: :regular, size: size}} ->
+        Mix.raise("[wasm_unreadable] #{target}: {:too_large, #{size}, #{max}}")
+
+      {:ok, _} ->
+        Mix.raise("[wasm_not_vendored] #{target}: :not_regular; run mix {{ p.app }}.vendor")
 
       {:error, reason} ->
         Mix.raise("[wasm_not_vendored] #{target}: #{inspect(reason)}; run mix {{ p.app }}.vendor")
@@ -163,7 +196,7 @@ defmodule Mix.Tasks.{{ p.task_root }}.Vendor do
 
   defp from_file!(from, target, pin) do
     bytes =
-      case File.read(from) do
+      case read_capped(from, max_artifact()) do
         {:ok, bytes} -> bytes
         {:error, reason} -> Mix.raise("[wasm_unreadable] #{from}: #{inspect(reason)}")
       end
@@ -231,7 +264,7 @@ defmodule Mix.Tasks.{{ p.task_root }}.Vendor do
     partial = target <> ".partial-" <> Integer.to_string(System.unique_integer([:positive]))
     File.write!(partial, bytes)
 
-    case partial |> File.read!() |> sha256_hex() do
+    case sha256_file(partial) do
       ^pin ->
         File.rename!(partial, target)
         Mix.shell().info("vendored #{target}\n  source=#{source}\n  bytes=#{byte_size(bytes)}\n  sha256=#{pin}")

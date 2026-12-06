@@ -1,0 +1,19 @@
+# MESSAGE: the TOML airlock must declare all twelve SafeRelPath refusals and the four path/source
+# byte caps. A missing item is a row (an empty graph fires every branch). Any row is a refusal.
+PREFIX lsa: <https://fmam.dev/ns/langsec-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    VALUES ?req { "Empty" "TooLong" "Nul" "WindowsVerbatim" "Backslash" "Absolute" "DriveLetter"
+                  "EmptyComponent" "CurDir" "ParentDir" "ComponentTooLong" "BadChar" }
+    FILTER NOT EXISTS { ?r a lsa:PathRefusal ; lsa:name ?req }
+    BIND("PATH_REFUSAL_MISSING" AS ?violation)
+    BIND(?req AS ?detail)
+  } UNION {
+    VALUES ?cap { "TOML_MAX_SOURCE_BYTES" "TOML_MAX_TOTAL_BYTES" "TOML_MAX_PATH_BYTES" "TOML_MAX_COMPONENT_BYTES" }
+    FILTER NOT EXISTS { ?l a lsa:Limit ; lsa:name ?cap ; lsa:scope "toml" ; lsa:value ?v }
+    BIND("TOML_CAP_MISSING" AS ?violation)
+    BIND(?cap AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

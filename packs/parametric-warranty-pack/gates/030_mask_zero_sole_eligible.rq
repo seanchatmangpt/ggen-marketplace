@@ -1,0 +1,55 @@
+# MESSAGE: mask == 0 is the sole eligible state. Exactly one EligibilityState is eligible and it
+# requires mask 0; exactly one Trigger exists, it is parametric, voids when mask != 0 and its
+# eligibleMask is 0; no Fleet declares eligibility that contradicts its mask. COUNT sub-selects
+# always yield a row, so empty families fire (anti-vacuity). Any row is a refusal.
+PREFIX pw: <https://fmam.dev/ns/parametric-warranty#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a pw:EligibilityState ; pw:eligibleState true } }
+    FILTER(?n != 1)
+    BIND("ELIGIBLE_STATE_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s a pw:EligibilityState ; pw:eligibleState true .
+    FILTER NOT EXISTS { ?s pw:requiresMask 0 }
+    BIND("ELIGIBLE_STATE_NOT_MASK_ZERO" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a pw:EligibilityState ; pw:eligibleState true ; pw:requiresMask ?r .
+    FILTER(?r != 0)
+    BIND("ELIGIBLE_STATE_REQUIRES_NONZERO_MASK" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?t) AS ?n) WHERE { ?t a pw:Trigger } }
+    FILTER(?n != 1)
+    BIND("TRIGGER_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?t a pw:Trigger .
+    FILTER NOT EXISTS { ?t pw:triggerKind "parametric" }
+    BIND("TRIGGER_NOT_PARAMETRIC" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a pw:Trigger .
+    FILTER NOT EXISTS { ?t pw:voidsWhenMaskNonZero true }
+    BIND("TRIGGER_DOES_NOT_VOID_ON_NONZERO_MASK" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a pw:Trigger .
+    FILTER NOT EXISTS { ?t pw:eligibleMask 0 }
+    BIND("TRIGGER_ELIGIBLE_MASK_NOT_ZERO" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?f a pw:Fleet ; pw:cweUnlockMask ?m ; pw:declaredEligibility "eligible" .
+    FILTER(isNumeric(?m) && ?m != 0)
+    BIND("ELIGIBLE_DECLARED_WITH_NONZERO_MASK" AS ?violation)
+    BIND(CONCAT(STR(?f), " ", STR(?m)) AS ?detail)
+  } UNION {
+    ?f a pw:Fleet ; pw:cweUnlockMask ?m ; pw:declaredEligibility "void" .
+    FILTER(isNumeric(?m) && ?m = 0)
+    BIND("VOID_DECLARED_WITH_ZERO_MASK" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

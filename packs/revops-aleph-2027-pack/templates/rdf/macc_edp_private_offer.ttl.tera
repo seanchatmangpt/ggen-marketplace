@@ -1,0 +1,45 @@
+---
+to: "offers/macc_edp_private_offer.ttl"
+force: true
+sparql:
+  offer: |
+    PREFIX odrl: <http://www.w3.org/ns/odrl/2/>
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    PREFIX schema: <https://schema.org/>
+    SELECT ?offer ?uid ?assigner ?target ?pAction ?expires ?duty ?dAction ?dDesc ?freq ?byDay
+    WHERE {
+      ?offer a odrl:Offer ; odrl:uid ?uid ; odrl:assigner ?assigner ; odrl:permission ?p .
+      ?p odrl:target ?target ; odrl:action ?pAction ; odrl:duty ?duty ;
+         odrl:constraint ?c .
+      ?c odrl:leftOperand odrl:dateTime ; odrl:operator odrl:lt ; odrl:rightOperand ?expires .
+      ?duty a odrl:Duty ; odrl:action ?dAction ; dcterms:description ?dDesc ;
+            schema:repeatFrequency ?freq ;
+            schema:byDay ?byDay .
+    }
+---
+@prefix odrl: <http://www.w3.org/ns/odrl/2/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema: <https://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+{% for o in offer %}<{{ o.offer }}> a odrl:Offer ;
+    odrl:uid <{{ o.uid }}> ;
+    odrl:assigner <{{ o.assigner }}> ;
+    odrl:permission [
+        a odrl:Permission ;
+        odrl:action <{{ o.pAction }}> ;
+        odrl:target <{{ o.target }}> ;
+        odrl:constraint [
+            odrl:leftOperand odrl:dateTime ;
+            odrl:operator odrl:lt ;
+            odrl:rightOperand "{{ o.expires }}"^^xsd:dateTime
+        ] ;
+        odrl:duty [
+            a odrl:Duty ;
+            odrl:action <{{ o.dAction }}> ;
+            dcterms:description {{ o.dDesc | json_encode() | safe }} ;
+            schema:repeatFrequency "{{ o.freq }}" ;
+            schema:byDay <{{ o.byDay }}>
+        ]
+    ] .
+{% endfor %}

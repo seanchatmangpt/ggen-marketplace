@@ -1,0 +1,34 @@
+# MESSAGE: exactly the five AshHost domains must be present (Capability, Wasm, ModelContext,
+# Neural, Boundary), each with at least one resource. The COUNT sub-select always yields a row, so an
+# empty Domain family fires DOMAIN_COUNT_NOT_5 (anti-vacuity branch). Any row is a refusal.
+PREFIX ahx: <https://fmam.dev/ns/ash-host-projection#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?d) AS ?n) WHERE { ?d a ahx:Domain } }
+    FILTER(?n != 5)
+    BIND("DOMAIN_COUNT_NOT_5" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    VALUES ?req { "AshHost.Capability" "AshHost.Wasm" "AshHost.ModelContext" "AshHost.Neural" "AshHost.Boundary" }
+    FILTER NOT EXISTS { ?d a ahx:Domain ; ahx:moduleName ?req }
+    BIND("DOMAIN_MISSING" AS ?violation)
+    BIND(?req AS ?detail)
+  } UNION {
+    ?d a ahx:Domain ; ahx:moduleName ?m .
+    FILTER(?m NOT IN ("AshHost.Capability", "AshHost.Wasm", "AshHost.ModelContext", "AshHost.Neural", "AshHost.Boundary"))
+    BIND("DOMAIN_NAME_UNKNOWN" AS ?violation)
+    BIND(?m AS ?detail)
+  } UNION {
+    ?d a ahx:Domain .
+    FILTER NOT EXISTS { ?d ahx:moduleName ?m }
+    BIND("DOMAIN_NAME_MISSING" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  } UNION {
+    ?d a ahx:Domain .
+    FILTER NOT EXISTS { ?r a ahx:Resource ; ahx:inDomain ?d }
+    BIND("DOMAIN_WITHOUT_RESOURCE" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

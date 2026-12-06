@@ -25,12 +25,20 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+def _root(env_var: str, name: str) -> Path:
+    """Fleet checkout root: per-repo env override, then GGEN_FLEET_ROOT/<name>, then default."""
+    v = os.environ.get(env_var)
+    if v:
+        return Path(v)
+    return Path(os.environ.get("GGEN_FLEET_ROOT") or "/Users/sac") / name
+
+
 ROOTS = {
-    "fnox": Path("/Users/sac/fnox"),
-    "arcus": Path("/Users/sac/arcus"),
-    "smalt": Path("/Users/sac/smalt"),
-    "ggen": Path("/Users/sac/ggen"),
-    "ggen-marketplace": Path("/Users/sac/ggen-marketplace"),
+    "fnox": _root("GGEN_FNOX_ROOT", "fnox"),
+    "arcus": _root("GGEN_ARCUS_ROOT", "arcus"),
+    "smalt": _root("GGEN_SMALT_ROOT", "smalt"),
+    "ggen": _root("GGEN_ROOT", "ggen"),
+    "ggen-marketplace": _root("GGEN_MARKETPLACE_ROOT", "ggen-marketplace"),
 }
 MANIFEST_PATH = ROOTS["ggen-marketplace"] / "packs/cross-repo-contract-pack/dist/fleet-contract-manifest.json"
 VALIDATE_RECEIPT = Path.home() / ".zcode/dfcm/validate_receipt.py"

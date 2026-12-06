@@ -1,0 +1,29 @@
+# MESSAGE: every Port artifact (ReceivePort, SendPort) must reference at least one bt:Adapter via
+# bt:usesAdapter, and the reference must resolve to a typed bt:Adapter. A graph with no Port
+# artifact fires PORT_COUNT_ZERO (anti-vacuity). Any row is a refusal.
+PREFIX bt: <https://fmam.dev/ns/biztalk-escape#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?p) AS ?n) WHERE {
+        ?p a bt:Artifact ; bt:artifactKind ?k .
+        FILTER(STR(?k) IN ("ReceivePort", "SendPort"))
+    } }
+    FILTER(?n = 0)
+    BIND("PORT_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?p a bt:Artifact ; bt:artifactKind ?k .
+    FILTER(STR(?k) IN ("ReceivePort", "SendPort"))
+    FILTER NOT EXISTS { ?p bt:usesAdapter ?u }
+    BIND("PORT_ADAPTER_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a bt:Artifact ; bt:artifactKind ?k ; bt:usesAdapter ?u .
+    FILTER(STR(?k) IN ("ReceivePort", "SendPort"))
+    FILTER NOT EXISTS { ?u a bt:Adapter }
+    BIND("PORT_ADAPTER_UNRESOLVED" AS ?violation)
+    BIND(STR(?u) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

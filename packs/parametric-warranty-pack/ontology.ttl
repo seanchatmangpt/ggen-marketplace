@@ -1,0 +1,83 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix pw:   <https://fmam.dev/ns/parametric-warranty#> .
+
+# Parametric cyber warranty eligibility keyed to cwe_unlock_mask == 0.
+# Terms reused from fmam GAP-06: crates/fmam-core/src/warranty.rs (fleet_check, CWE_BIT_TABLE,
+# 0xE502 / 0xE50A), crates/fmam-abi/src/cve_unlock.rs (CweUnlockMask::CLEAR, warranty_eligible),
+# packs/cve_unlock_warranty.ttl (WarrantyTierVerify, zero_parser_cve_parametric).
+# No prices are asserted: every quote amount is "UNSET" until a sourced input replaces it.
+
+pw:Fleet a rdfs:Class ;
+    rdfs:comment "A deployment fleet: subsidiary count and the cwe_unlock_mask baseline (u32 LE wire value, valid bits 0..9)." .
+pw:WarrantyQuote a rdfs:Class ;
+    rdfs:comment "Quote inputs for one fleet: limit range and per-subsidiary fee. Amounts are UNSET or carry a source IRI." .
+pw:Trigger a rdfs:Class ;
+    rdfs:comment "Parametric trigger: mask != 0 voids the warranty tier." .
+pw:EligibilityState a rdfs:Class ;
+    rdfs:comment "Eligibility state of a fleet; exactly one state is eligible and it requires mask == 0." .
+pw:CweBit a rdfs:Class ;
+    rdfs:comment "One ratified cwe_unlock_mask bit (CWE_BIT_TABLE)." .
+
+pw:fleetId a rdf:Property .
+pw:subsidiaryCount a rdf:Property ; rdfs:comment "Integer, or UNSET when not supplied." .
+pw:cweUnlockMask a rdf:Property ; rdfs:comment "Integer mask baseline; 0 is CweUnlockMask::CLEAR; > 1023 sets a reserved bit (refused 0xE502)." .
+pw:declaredEligibility a rdf:Property ; rdfs:comment "Optional claimed state: eligible or void. Must agree with the mask." .
+pw:forFleet a rdf:Property .
+pw:quoteId a rdf:Property .
+pw:limitMin a rdf:Property .
+pw:limitMax a rdf:Property .
+pw:feePerSubsidiary a rdf:Property .
+pw:limitMinSource a rdf:Property .
+pw:limitMaxSource a rdf:Property .
+pw:feePerSubsidiarySource a rdf:Property .
+pw:triggerId a rdf:Property .
+pw:triggerKind a rdf:Property .
+pw:voidsWhenMaskNonZero a rdf:Property .
+pw:eligibleMask a rdf:Property .
+pw:voidRefusal a rdf:Property .
+pw:malformedMaskRefusal a rdf:Property .
+pw:eligibleState a rdf:Property .
+pw:requiresMask a rdf:Property .
+pw:bit a rdf:Property .
+pw:cwe a rdf:Property .
+
+pw:BaselineFleet a pw:Fleet ;
+    pw:fleetId "baseline" ;
+    pw:subsidiaryCount "UNSET" ;
+    pw:cweUnlockMask 0 ;
+    pw:declaredEligibility "eligible" .
+
+pw:BaselineQuote a pw:WarrantyQuote ;
+    pw:quoteId "baseline-quote" ;
+    pw:forFleet pw:BaselineFleet ;
+    pw:limitMin "UNSET" ;
+    pw:limitMax "UNSET" ;
+    pw:feePerSubsidiary "UNSET" .
+
+pw:MaskNonZeroVoids a pw:Trigger ;
+    pw:triggerId "mask-nonzero-voids" ;
+    pw:triggerKind "parametric" ;
+    pw:voidsWhenMaskNonZero true ;
+    pw:eligibleMask 0 ;
+    pw:voidRefusal "0xE50A" ;
+    pw:malformedMaskRefusal "0xE502" .
+
+pw:Eligible a pw:EligibilityState ;
+    pw:eligibleState true ;
+    pw:requiresMask 0 .
+
+pw:Void a pw:EligibilityState ;
+    pw:eligibleState false .
+
+pw:Bit0 a pw:CweBit ; pw:bit 0 ; pw:cwe 79 .
+pw:Bit1 a pw:CweBit ; pw:bit 1 ; pw:cwe 78 .
+pw:Bit2 a pw:CweBit ; pw:bit 2 ; pw:cwe 89 .
+pw:Bit3 a pw:CweBit ; pw:bit 3 ; pw:cwe 22 .
+pw:Bit4 a pw:CweBit ; pw:bit 4 ; pw:cwe 352 .
+pw:Bit5 a pw:CweBit ; pw:bit 5 ; pw:cwe 434 .
+pw:Bit6 a pw:CweBit ; pw:bit 6 ; pw:cwe 502 .
+pw:Bit7 a pw:CweBit ; pw:bit 7 ; pw:cwe 915 .
+pw:Bit8 a pw:CweBit ; pw:bit 8 ; pw:cwe 94 .
+pw:Bit9 a pw:CweBit ; pw:bit 9 ; pw:cwe 200 .

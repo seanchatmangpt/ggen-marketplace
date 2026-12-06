@@ -1,0 +1,19 @@
+# MESSAGE: every MutationClass needs at least one Seed carrying inputHex. The COUNT sub-select
+# always yields a row, so an empty class family fires MUTATION_CLASS_COUNT_ZERO (anti-vacuity).
+# Any row is a refusal.
+PREFIX ldf: <https://fmam.dev/ns/langsec-diff-fuzz#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a ldf:MutationClass } }
+    FILTER(?n = 0)
+    BIND("MUTATION_CLASS_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a ldf:MutationClass .
+    FILTER NOT EXISTS { ?s a ldf:Seed ; ldf:forClass ?c ; ldf:inputHex ?h }
+    BIND("MUTATION_CLASS_WITHOUT_SEED" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

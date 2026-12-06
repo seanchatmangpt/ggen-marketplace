@@ -1,0 +1,53 @@
+# MESSAGE: witness-only namespace law. Every predicate, and every rdf:type object, must be in the
+# pack namespace (https://fmam.dev/ns/parametric-warranty#) or a public standard namespace
+# (rdf, rdfs, xsd, dcterms, schema.org, odrl, skos). Quote source objects must be public http(s)
+# IRIs (no urn:, localhost or file:). The COUNT sub-select always yields a row, so a witness with
+# no pw:Fleet fires WITNESS_HAS_NO_FLEET (anti-vacuity). Any row is a refusal.
+PREFIX pw:  <https://fmam.dev/ns/parametric-warranty#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?f) AS ?n) WHERE { ?f a pw:Fleet } }
+    FILTER(?n < 1)
+    BIND("WITNESS_HAS_NO_FLEET" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s ?p ?o .
+    FILTER(
+      !STRSTARTS(STR(?p), "https://fmam.dev/ns/parametric-warranty#") &&
+      !STRSTARTS(STR(?p), "http://www.w3.org/1999/02/22-rdf-syntax-ns#") &&
+      !STRSTARTS(STR(?p), "http://www.w3.org/2000/01/rdf-schema#") &&
+      !STRSTARTS(STR(?p), "http://www.w3.org/2001/XMLSchema#") &&
+      !STRSTARTS(STR(?p), "http://purl.org/dc/terms/") &&
+      !STRSTARTS(STR(?p), "https://schema.org/") &&
+      !STRSTARTS(STR(?p), "http://www.w3.org/ns/odrl/2/") &&
+      !STRSTARTS(STR(?p), "http://www.w3.org/2004/02/skos/core#")
+    )
+    BIND("PRIVATE_PREDICATE_NAMESPACE" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?s rdf:type ?o .
+    FILTER(isIRI(?o))
+    FILTER(
+      !STRSTARTS(STR(?o), "https://fmam.dev/ns/parametric-warranty#") &&
+      !STRSTARTS(STR(?o), "http://www.w3.org/1999/02/22-rdf-syntax-ns#") &&
+      !STRSTARTS(STR(?o), "http://www.w3.org/2000/01/rdf-schema#") &&
+      !STRSTARTS(STR(?o), "http://www.w3.org/2001/XMLSchema#") &&
+      !STRSTARTS(STR(?o), "http://purl.org/dc/terms/") &&
+      !STRSTARTS(STR(?o), "https://schema.org/") &&
+      !STRSTARTS(STR(?o), "http://www.w3.org/ns/odrl/2/") &&
+      !STRSTARTS(STR(?o), "http://www.w3.org/2004/02/skos/core#")
+    )
+    BIND("PRIVATE_TYPE_NAMESPACE" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    VALUES ?srcProp { pw:limitMinSource pw:limitMaxSource pw:feePerSubsidiarySource }
+    ?q ?srcProp ?s .
+    FILTER(!isIRI(?s) || !(STRSTARTS(STR(?s), "https://") || STRSTARTS(STR(?s), "http://")) ||
+           STRSTARTS(STR(?s), "http://localhost") || STRSTARTS(STR(?s), "https://localhost"))
+    BIND("PRIVATE_SOURCE_IRI" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

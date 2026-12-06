@@ -60,7 +60,21 @@ raw_path =
 
 IO.puts("exporting raw evidence: #{raw_path}")
 
-raw = File.read!(raw_path) |> Jason.decode!()
+raw =
+  with {:ok, st} <- File.stat(raw_path),
+       true <- st.size <= 16_777_216 || {:error, :too_large},
+       {:ok, bin} <- File.read(raw_path),
+       {:ok, v} <- Jason.decode(bin) do
+    v
+  else
+    {:error, reason} ->
+      IO.puts(:stderr, "REFUSED:evidence_unreadable path=#{raw_path} reason=#{inspect(reason)}")
+      System.halt(1)
+
+    other ->
+      IO.puts(:stderr, "REFUSED:evidence_unreadable path=#{raw_path} reason=#{inspect(other)}")
+      System.halt(1)
+  end
 
 subject_id = Map.fetch!(raw, "subject_id")
 run = Map.fetch!(raw, "run")

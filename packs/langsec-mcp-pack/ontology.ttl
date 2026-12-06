@@ -1,0 +1,266 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix lmp: <https://fmam.dev/ns/langsec-mcp#> .
+
+# Source of truth for the langsec agentic security gateway over the fmam MCP tool surface.
+# Tool census source: /Users/sac/fmam/wrappers/mcp/fmam_mcp.mjs
+#   - 26 hand-written tools in TOOLS (fmam_dflss_call + 11 DFLSS shortcuts + 14 direct tools)
+#   - 82 tools in ALEPH_MCP_TOOLS (mcp__fmam__*), whose verb is the ontology-declared `ceiling`
+#     (108 tools total; derived by counting lmp:McpTool individuals below)
+# Tools sharing an op (lmp:opCode) take the max verb ceiling across them (gate 070).
+# Hand-written tool verbs follow the Aleph ceiling of the op they front (CONSTRUCT for DFLSS and
+# crypto, SELECT for pure queries, DO for ring drain, actor tick and sans-I/O session steps).
+# Refusal code wire values follow fmam_abi::RefusalCode (0xE5xx).
+
+# ---------------------------------------------------------------- classes
+lmp:McpTool a rdfs:Class ; rdfs:label "McpTool" ;
+    rdfs:comment "One MCP tool exposed by the fmam server. Exactly one verb class." .
+lmp:VerbClass a rdfs:Class ; rdfs:label "VerbClass" ;
+    rdfs:comment "SELECT, CONSTRUCT or DO. The three are distinct and strictly ordered; none implies another." .
+lmp:ActuationControl a rdfs:Class ; rdfs:label "ActuationControl" ;
+    rdfs:comment "Control that every tool of a verb class must pass before it is relayed." .
+lmp:McpToolCall a rdfs:Class ; rdfs:label "McpToolCall" ;
+    rdfs:comment "JSON-RPC 2.0 tools/call request shape. Exactly one instance." .
+lmp:CallField a rdfs:Class ; rdfs:label "CallField" ;
+    rdfs:comment "One member of the tools/call request, addressed by dotted path." .
+lmp:AgentFramework a rdfs:Class ; rdfs:label "AgentFramework" ;
+    rdfs:comment "An agent framework target that must carry an adapter." .
+lmp:Adapter a rdfs:Class ; rdfs:label "Adapter" ;
+    rdfs:comment "A projected wrapper that routes framework tool calls through the airlock and verb policy." .
+lmp:StrictJsonRule a rdfs:Class ; rdfs:label "StrictJsonRule" ;
+    rdfs:comment "One airlock rule applied before any JSON value is trusted." .
+
+# ---------------------------------------------------------------- properties
+lmp:toolName a rdf:Property ; rdfs:comment "Exact MCP tool name as listed by tools/list." .
+lmp:opCode a rdf:Property ; rdfs:comment "Aleph op code the tool fronts (hex string). Tools sharing an opCode must carry the max verb rank among them." .
+lmp:toolSource a rdf:Property ; rdfs:comment "fmam_mcp.mjs:TOOLS or fmam_mcp.mjs:ALEPH_MCP_TOOLS." .
+lmp:verbClass a rdf:Property ; rdfs:comment "The single verb class of a tool." .
+lmp:requiresSeatApproval a rdf:Property ; rdfs:range xsd:boolean ; rdfs:comment "true for every DO tool." .
+lmp:verbName a rdf:Property ; rdfs:comment "SELECT, CONSTRUCT or DO." .
+lmp:verbRank a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Strict order: SELECT < CONSTRUCT < DO." .
+lmp:impliesVerb a rdf:Property ; rdfs:comment "Forbidden between verb classes: no verb implies another." .
+lmp:controlVerb a rdf:Property ; rdfs:comment "Verb class the control applies to." .
+lmp:seat a rdf:Property ; rdfs:comment "Seat identifier the approval must come from (AS-01)." .
+lmp:approvalKind a rdf:Property ; rdfs:comment "Approval mechanism (passkey)." .
+lmp:approvalRequired a rdf:Property ; rdfs:range xsd:boolean .
+lmp:metaKey a rdf:Property ; rdfs:comment "params._meta key that carries the approval evidence." .
+lmp:refusalCode a rdf:Property ; rdfs:comment "0xE5xx wire value." .
+lmp:refusalName a rdf:Property ; rdfs:comment "fmam_abi refusal name." .
+lmp:jsonrpcVersion a rdf:Property ; rdfs:comment "Required value of the jsonrpc member." .
+lmp:method a rdf:Property ; rdfs:comment "Required value of the method member." .
+lmp:hasField a rdf:Property .
+lmp:fieldName a rdf:Property ; rdfs:comment "Dotted member path: id, params.name, params.arguments." .
+lmp:fieldRequired a rdf:Property ; rdfs:range xsd:boolean .
+lmp:frameworkId a rdf:Property ; rdfs:comment "mcp-server, langgraph, n8n or crewai." .
+lmp:hasAdapter a rdf:Property .
+lmp:adapterLanguage a rdf:Property ; rdfs:comment "ts or py." .
+lmp:adapterName a rdf:Property ; rdfs:comment "Exported class or builder function of the adapter." .
+lmp:outputPath a rdf:Property ; rdfs:comment "Ordinary pack-relative output path of the adapter." .
+lmp:ruleId a rdf:Property .
+lmp:ruleKind a rdf:Property ; rdfs:comment "duplicate_keys | big_ints | depth_cap | size_cap." .
+lmp:limit a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "big_ints: largest accepted magnitude; depth_cap: nesting depth; size_cap: bytes." .
+
+# ---------------------------------------------------------------- verb classes (SELECT != CONSTRUCT != DO)
+lmp:verb_SELECT a lmp:VerbClass ; lmp:verbName "SELECT" ; lmp:verbRank 1 ;
+    rdfs:comment "Read-only query over admitted state. No artifact, no consequence." .
+lmp:verb_CONSTRUCT a lmp:VerbClass ; lmp:verbName "CONSTRUCT" ; lmp:verbRank 2 ;
+    rdfs:comment "Computes or projects a new artifact. No consequence outside the response." .
+lmp:verb_DO a lmp:VerbClass ; lmp:verbName "DO" ; lmp:verbRank 3 ;
+    rdfs:comment "Mutates live state or actuates. Needs Seat AS-01 passkey approval per call." .
+
+# ---------------------------------------------------------------- actuation control
+lmp:control_seat_as01 a lmp:ActuationControl ;
+    lmp:controlVerb lmp:verb_DO ;
+    lmp:seat "AS-01" ;
+    lmp:approvalKind "passkey" ;
+    lmp:approvalRequired true ;
+    lmp:metaKey "langsec.dev/seat_approval" ;
+    lmp:refusalCode "0xE503" ;
+    lmp:refusalName "REFUSED_WITNESS_INVALID" ;
+    rdfs:comment "Every DO tool call is relayed only after a Seat AS-01 passkey approval bound to the canonical call verifies." .
+
+# ---------------------------------------------------------------- JSON-RPC 2.0 tools/call shape
+lmp:toolCallShape a lmp:McpToolCall ;
+    lmp:jsonrpcVersion "2.0" ;
+    lmp:method "tools/call" ;
+    lmp:hasField lmp:cf_jsonrpc , lmp:cf_id , lmp:cf_method , lmp:cf_params ,
+        lmp:cf_params_name , lmp:cf_params_arguments , lmp:cf_params_meta .
+lmp:cf_jsonrpc a lmp:CallField ; lmp:fieldName "jsonrpc" ; lmp:fieldRequired true .
+lmp:cf_id a lmp:CallField ; lmp:fieldName "id" ; lmp:fieldRequired true ;
+    rdfs:comment "String or safe integer. A call without id is a notification and is refused." .
+lmp:cf_method a lmp:CallField ; lmp:fieldName "method" ; lmp:fieldRequired true .
+lmp:cf_params a lmp:CallField ; lmp:fieldName "params" ; lmp:fieldRequired true .
+lmp:cf_params_name a lmp:CallField ; lmp:fieldName "params.name" ; lmp:fieldRequired true .
+lmp:cf_params_arguments a lmp:CallField ; lmp:fieldName "params.arguments" ; lmp:fieldRequired false .
+lmp:cf_params_meta a lmp:CallField ; lmp:fieldName "params._meta" ; lmp:fieldRequired false .
+
+# ---------------------------------------------------------------- StrictJson airlock rules
+lmp:sj_dup a lmp:StrictJsonRule ; lmp:ruleId "SJ-01" ; lmp:ruleKind "duplicate_keys" ;
+    lmp:refusalCode "0xE502" ; lmp:refusalName "REFUSED_BAD_ENVELOPE" ;
+    rdfs:comment "An object that repeats a key is refused; no last-wins and no first-wins." .
+lmp:sj_bigint a lmp:StrictJsonRule ; lmp:ruleId "SJ-02" ; lmp:ruleKind "big_ints" ;
+    lmp:limit 9007199254740991 ;
+    lmp:refusalCode "0xE502" ; lmp:refusalName "REFUSED_BAD_ENVELOPE" ;
+    rdfs:comment "An integer whose magnitude exceeds 2^53-1 is refused instead of rounded." .
+lmp:sj_depth a lmp:StrictJsonRule ; lmp:ruleId "SJ-03" ; lmp:ruleKind "depth_cap" ;
+    lmp:limit 32 ;
+    lmp:refusalCode "0xE502" ; lmp:refusalName "REFUSED_BAD_ENVELOPE" ;
+    rdfs:comment "Nesting deeper than 32 containers is refused." .
+lmp:sj_size a lmp:StrictJsonRule ; lmp:ruleId "SJ-04" ; lmp:ruleKind "size_cap" ;
+    lmp:limit 1048576 ;
+    lmp:refusalCode "0xE502" ; lmp:refusalName "REFUSED_BAD_ENVELOPE" ;
+    rdfs:comment "Input over 1,048,576 UTF-8 bytes is refused before parsing." .
+lmp:sj_shape a lmp:StrictJsonRule ; lmp:ruleId "CALL-SHAPE" ; lmp:ruleKind "call_shape" ;
+    lmp:refusalCode "0xE502" ; lmp:refusalName "REFUSED_BAD_ENVELOPE" ;
+    rdfs:comment "Structural refusals (bad envelope shape, unknown tool, invalid UTF-8, non-finite literal) carry their own rule identity instead of borrowing SJ-01." .
+
+# Refusal precedence, identical in the JS airlock and the Python gate (parity-tested):
+#   SJ-04 size / input encoding, then JSON syntax (CALL-SHAPE), then for syntactically valid input
+#   SJ-03 depth > SJ-02 big integer > CALL-SHAPE lone-surrogate escape > SJ-01 duplicate key.
+#   Two regimes (iterative bracket-depth pre-scan, bound 256): bracket depth <= 256 is syntax
+#   first; bracket depth > 256 is SJ-03 first, even when a syntax error is also present.
+#   A null params._meta is CALL-SHAPE in both gates. admitCall refuses non-integer numbers for
+#   every verb (CALL-SHAPE) so an admitted call can always be relayed.
+
+# ---------------------------------------------------------------- agent framework targets
+lmp:fw_mcp_server a lmp:AgentFramework ; lmp:frameworkId "mcp-server" ;
+    rdfs:label "MCP server gateway (JSON-RPC 2.0, newline-delimited stdio)" ;
+    lmp:hasAdapter lmp:adapter_mcp_server .
+lmp:adapter_mcp_server a lmp:Adapter ; lmp:adapterLanguage "ts" ;
+    lmp:adapterName "McpGatewayServer" ; lmp:outputPath "adapters/mcp_server.ts" .
+
+lmp:fw_langgraph a lmp:AgentFramework ; lmp:frameworkId "langgraph" ;
+    rdfs:label "LangGraph (langchain_core Tool nodes)" ;
+    lmp:hasAdapter lmp:adapter_langgraph .
+lmp:adapter_langgraph a lmp:Adapter ; lmp:adapterLanguage "py" ;
+    lmp:adapterName "build_langgraph_tools" ; lmp:outputPath "adapters/langgraph_adapter.py" .
+
+lmp:fw_n8n a lmp:AgentFramework ; lmp:frameworkId "n8n" ;
+    rdfs:label "n8n community node (HTTP upstream)" ;
+    lmp:hasAdapter lmp:adapter_n8n .
+lmp:adapter_n8n a lmp:Adapter ; lmp:adapterLanguage "ts" ;
+    lmp:adapterName "LangsecMcpGate" ; lmp:outputPath "adapters/n8n_node.ts" .
+
+lmp:fw_crewai a lmp:AgentFramework ; lmp:frameworkId "crewai" ;
+    rdfs:label "CrewAI (crewai.tools BaseTool)" ;
+    lmp:hasAdapter lmp:adapter_crewai .
+lmp:adapter_crewai a lmp:Adapter ; lmp:adapterLanguage "py" ;
+    lmp:adapterName "build_crewai_tools" ; lmp:outputPath "adapters/crewai_adapter.py" .
+
+# ---------------------------------------------------------------- tools: fmam_mcp.mjs TOOLS (26)
+lmp:t_fmam_dflss_call a lmp:McpTool ; lmp:toolName "fmam_dflss_call" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_qfd a lmp:McpTool ; lmp:toolName "fmam_qfd" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_msa a lmp:McpTool ; lmp:toolName "fmam_msa" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_capability a lmp:McpTool ; lmp:toolName "fmam_capability" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_doe a lmp:McpTool ; lmp:toolName "fmam_doe" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_rsm a lmp:McpTool ; lmp:toolName "fmam_rsm" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_monte_carlo a lmp:McpTool ; lmp:toolName "fmam_monte_carlo" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_weibull a lmp:McpTool ; lmp:toolName "fmam_weibull" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_dfmea a lmp:McpTool ; lmp:toolName "fmam_dfmea" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_catapult a lmp:McpTool ; lmp:toolName "fmam_catapult" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_helicopter a lmp:McpTool ; lmp:toolName "fmam_helicopter" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_dmedi_capstone a lmp:McpTool ; lmp:toolName "fmam_dmedi_capstone" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_ping a lmp:McpTool ; lmp:toolName "fmam_ping" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_duckdb_query a lmp:McpTool ; lmp:toolName "fmam_duckdb_query" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_blake3 a lmp:McpTool ; lmp:toolName "fmam_blake3" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_graphlaw_call a lmp:McpTool ; lmp:toolName "fmam_graphlaw_call" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_dialect_sniff a lmp:McpTool ; lmp:toolName "fmam_dialect_sniff" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_conform a lmp:McpTool ; lmp:toolName "fmam_conform" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_ocpq a lmp:McpTool ; lmp:toolName "fmam_ocpq" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_ocel_drain a lmp:McpTool ; lmp:toolName "fmam_ocel_drain" ; lmp:verbClass lmp:verb_DO ; lmp:requiresSeatApproval true ; lmp:toolSource "fmam_mcp.mjs:TOOLS" ;
+    rdfs:comment "drain=true removes entries from the trace ring; the tool is DO even when called with drain=false." .
+lmp:t_fmam_verify_hex a lmp:McpTool ; lmp:toolName "fmam_verify_hex" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_tick a lmp:McpTool ; lmp:toolName "fmam_tick" ; lmp:verbClass lmp:verb_DO ; lmp:requiresSeatApproval true ; lmp:toolSource "fmam_mcp.mjs:TOOLS" ;
+    rdfs:comment "Dispatches a monotonic OTP/Ash actor tick (0x0801..0x0804) and advances the live meter." .
+lmp:t_fmam_vfs_project a lmp:McpTool ; lmp:toolName "fmam_vfs_project" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+lmp:t_fmam_sans_io_step a lmp:McpTool ; lmp:toolName "fmam_sans_io_step" ; lmp:verbClass lmp:verb_DO ; lmp:requiresSeatApproval true ; lmp:opCode "0x0804" ; lmp:toolSource "fmam_mcp.mjs:TOOLS" ;
+    rdfs:comment "start/resume mutate a coroutine session that can request NeedSeatAS01." .
+lmp:t_fmam_speculate a lmp:McpTool ; lmp:toolName "fmam_speculate" ; lmp:verbClass lmp:verb_DO ; lmp:requiresSeatApproval true ; lmp:toolSource "fmam_mcp.mjs:TOOLS" ;
+    rdfs:comment "Runs an arbitrary caller-chosen opcode (including DO ops) in a disposable wafer; the verb cannot be below the ceiling of any op it can name, so DO." .
+lmp:t_fmam_rtmd_status a lmp:McpTool ; lmp:toolName "fmam_rtmd_status" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:TOOLS" .
+
+# ---------------------------------------------------------------- tools: ALEPH_MCP_TOOLS (82), verb = ceiling
+lmp:t_core_ping-manifest a lmp:McpTool ; lmp:toolName "mcp__fmam__core_ping-manifest" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_core_registry-lookup a lmp:McpTool ; lmp:toolName "mcp__fmam__core_registry-lookup" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_core_repop-semantic-bit a lmp:McpTool ; lmp:toolName "mcp__fmam__core_repop-semantic-bit" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_logic_graphlaw-call a lmp:McpTool ; lmp:toolName "mcp__fmam__logic_graphlaw-call" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_logic_dialect-sniff a lmp:McpTool ; lmp:toolName "mcp__fmam__logic_dialect-sniff" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_data_duckdb-query a lmp:McpTool ; lmp:toolName "mcp__fmam__data_duckdb-query" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_data_arrow-inspect a lmp:McpTool ; lmp:toolName "mcp__fmam__data_arrow-inspect" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_data_avec-micro a lmp:McpTool ; lmp:toolName "mcp__fmam__data_avec-micro" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_plan_ferroplan-step a lmp:McpTool ; lmp:toolName "mcp__fmam__plan_ferroplan-step" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_plan_pn64-step a lmp:McpTool ; lmp:toolName "mcp__fmam__plan_pn64-step" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_plan_bcinr-check a lmp:McpTool ; lmp:toolName "mcp__fmam__plan_bcinr-check" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_plan_layout-court a lmp:McpTool ; lmp:toolName "mcp__fmam__plan_layout-court" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_conform a lmp:McpTool ; lmp:toolName "mcp__fmam__process_conform" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_ocpq-query a lmp:McpTool ; lmp:toolName "mcp__fmam__process_ocpq-query" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_spc-drift a lmp:McpTool ; lmp:toolName "mcp__fmam__process_spc-drift" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_ocel-drain a lmp:McpTool ; lmp:toolName "mcp__fmam__process_ocel-drain" ; lmp:verbClass lmp:verb_DO ; lmp:requiresSeatApproval true ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_ocpq-constraints a lmp:McpTool ; lmp:toolName "mcp__fmam__process_ocpq-constraints" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_ocel-dflss-crosscheck a lmp:McpTool ; lmp:toolName "mcp__fmam__process_ocel-dflss-crosscheck" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_ocpq-node-constraint a lmp:McpTool ; lmp:toolName "mcp__fmam__process_ocpq-node-constraint" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_conform-receipt-verify a lmp:McpTool ; lmp:toolName "mcp__fmam__process_conform-receipt-verify" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_ocpq-query-bindings a lmp:McpTool ; lmp:toolName "mcp__fmam__process_ocpq-query-bindings" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_process_ocpq-box-refines a lmp:McpTool ; lmp:toolName "mcp__fmam__process_ocpq-box-refines" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_define-charter a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_define-charter" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_define-mgpp a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_define-mgpp" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_define-risk a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_define-risk" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_define-comm-plan a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_define-comm-plan" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_qfd-voc-ctq a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_qfd-voc-ctq" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_qfd-house a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_qfd-house" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_qfd-target-costing a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_qfd-target-costing" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_qfd-scorecard a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_qfd-scorecard" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_measure-descriptive a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_measure-descriptive" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_measure-variable-chart a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_measure-variable-chart" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_measure-attribute-chart a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_measure-attribute-chart" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_measure-run-rules a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_measure-run-rules" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_measure-crossed-grr a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_measure-crossed-grr" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_measure-nested-grr a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_measure-nested-grr" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_measure-attribute-agreement a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_measure-attribute-agreement" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_measure-capability a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_measure-capability" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-triz-contradiction a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-triz-contradiction" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-triz-service a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-triz-service" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-pugh a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-pugh" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-ahp a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-ahp" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-tol-stack a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-tol-stack" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-tolerance-mc a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-tolerance-mc" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-confidence-interval a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-confidence-interval" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-t-test a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-t-test" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-var-test a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-var-test" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-nonparametric a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-nonparametric" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-proportions-chi-square a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-proportions-chi-square" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-regression a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-regression" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-multi-vari a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-multi-vari" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-dfmea a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-dfmea" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_explore-poka-yoke a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_explore-poka-yoke" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-two-way-anova a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-two-way-anova" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-doe-factorial a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-doe-factorial" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-doe-fractional a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-doe-fractional" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-doe-effects a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-doe-effects" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-rsm-curvature a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-rsm-curvature" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-rsm-fit a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-rsm-fit" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-conjoint a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-conjoint" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-mixture-design a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-mixture-design" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-lean-dfma a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-lean-dfma" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-reliability a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-reliability" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-taguchi a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-taguchi" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-sim-catapult a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-sim-catapult" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_develop-sim-helicopter a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_develop-sim-helicopter" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_implement-pilot a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_implement-pilot" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_implement-control-plan a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_implement-control-plan" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_dflss_implement-capstone a lmp:McpTool ; lmp:toolName "mcp__fmam__dflss_implement-capstone" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_crypto_blake3-hash a lmp:McpTool ; lmp:toolName "mcp__fmam__crypto_blake3-hash" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_crypto_pccf-seal-verify a lmp:McpTool ; lmp:toolName "mcp__fmam__crypto_pccf-seal-verify" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_crypto_ed25519-verify a lmp:McpTool ; lmp:toolName "mcp__fmam__crypto_ed25519-verify" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_crypto_gatekeeper-admit a lmp:McpTool ; lmp:toolName "mcp__fmam__crypto_gatekeeper-admit" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_crypto_aod-seal a lmp:McpTool ; lmp:toolName "mcp__fmam__crypto_aod-seal" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_transport_aoq-frame a lmp:McpTool ; lmp:toolName "mcp__fmam__transport_aoq-frame" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_transport_repop-abi a lmp:McpTool ; lmp:toolName "mcp__fmam__transport_repop-abi" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_transport_aimd-step a lmp:McpTool ; lmp:toolName "mcp__fmam__transport_aimd-step" ; lmp:verbClass lmp:verb_CONSTRUCT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_policy_castle-court a lmp:McpTool ; lmp:toolName "mcp__fmam__policy_castle-court" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_otp_spawn-actor a lmp:McpTool ; lmp:toolName "mcp__fmam__otp_spawn-actor" ; lmp:verbClass lmp:verb_DO ; lmp:requiresSeatApproval true ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_otp_ash-r2rml-obda a lmp:McpTool ; lmp:toolName "mcp__fmam__otp_ash-r2rml-obda" ; lmp:verbClass lmp:verb_SELECT ; lmp:requiresSeatApproval false ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_otp_ash-pplan-step a lmp:McpTool ; lmp:toolName "mcp__fmam__otp_ash-pplan-step" ; lmp:verbClass lmp:verb_DO ; lmp:requiresSeatApproval true ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" .
+lmp:t_otp_bundle-manifest a lmp:McpTool ; lmp:toolName "mcp__fmam__otp_bundle-manifest" ; lmp:verbClass lmp:verb_DO ; lmp:requiresSeatApproval true ; lmp:opCode "0x0804" ; lmp:toolSource "fmam_mcp.mjs:ALEPH_MCP_TOOLS" ;
+    rdfs:comment "Shares op 0x0804 with fmam_sans_io_step (DO); verb = max ceiling across tools sharing an op (gate 070), so DO." .

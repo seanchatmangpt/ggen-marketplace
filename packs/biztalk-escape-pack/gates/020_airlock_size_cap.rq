@@ -1,0 +1,20 @@
+# MESSAGE: every artifact and adapter (airlock entry point) must declare a positive integer size
+# cap. Any row is a refusal.
+PREFIX bt:  <https://fmam.dev/ns/biztalk-escape#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  VALUES ?cls { bt:Artifact bt:Adapter }
+  {
+    ?i a ?cls .
+    FILTER NOT EXISTS { ?i bt:sizeCap ?c }
+    BIND("SIZE_CAP_MISSING" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    ?i a ?cls ; bt:sizeCap ?c .
+    FILTER(!isLiteral(?c) || DATATYPE(?c) != xsd:integer || ?c <= 0)
+    BIND("SIZE_CAP_NOT_POSITIVE_INTEGER" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

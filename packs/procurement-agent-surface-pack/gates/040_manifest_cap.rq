@@ -1,0 +1,35 @@
+# MESSAGE: exactly one procurement manifest, served at /.well-known/procurement-manifest.json,
+# declaring a manifest_max_bytes cap of at most 10240 B (10 KiB). The rendered file size is checked
+# by the coordinator (wc -c); this gate refuses an absent, oversized or mis-pathed declaration.
+# The COUNT sub-select always yields a row (anti-vacuity). Any row is a refusal.
+PREFIX schema: <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m dcterms:identifier "procurement-manifest" } }
+    FILTER(?n != 1)
+    BIND("MANIFEST_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?m dcterms:identifier "procurement-manifest" .
+    FILTER NOT EXISTS {
+      ?m schema:additionalProperty ?pv .
+      ?pv schema:propertyID "manifest_max_bytes" ; schema:value ?cap .
+    }
+    BIND("MANIFEST_CAP_MISSING" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m dcterms:identifier "procurement-manifest" ; schema:additionalProperty ?pv .
+    ?pv schema:propertyID "manifest_max_bytes" ; schema:value ?cap .
+    FILTER(?cap > 10240)
+    BIND("MANIFEST_CAP_OVER_10240" AS ?violation)
+    BIND(STR(?cap) AS ?detail)
+  } UNION {
+    ?m dcterms:identifier "procurement-manifest" .
+    FILTER NOT EXISTS { ?m schema:contentUrl "/.well-known/procurement-manifest.json" }
+    BIND("MANIFEST_PATH_NOT_WELL_KNOWN" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

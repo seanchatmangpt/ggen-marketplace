@@ -9,7 +9,8 @@ sha256 against the original (fail-closed).
 
 Verdicts per gate: PASS (flipped), FAIL (could not flip, or restore mismatch),
 SKIP (loud, with reason: baseline red, no candidate triple, rdflib/ggen absent).
-Exit 1 on any FAIL, or on --strict with any SKIP. The self-check (always run
+Exit 1 on any FAIL, on any SKIP (strict by default; --allow-skip relaxes), or when
+pass==0 (nothing flipped is never a green). The self-check (always run
 first, or alone with --self-check) corrupts a restore on a real temp copy and
 requires the restore check to detect it.
 
@@ -176,7 +177,8 @@ def main() -> int:
     ap.add_argument("--pack", action="append", type=Path, default=[])
     ap.add_argument("--gate", help="gate file stem or name to restrict to")
     ap.add_argument("--self-check", action="store_true")
-    ap.add_argument("--strict", action="store_true", help="SKIP counts as failure")
+    ap.add_argument("--strict", action="store_true", help="(default, kept for compatibility) SKIP counts as failure")
+    ap.add_argument("--allow-skip", action="store_true", help="SKIP does not count as failure (pass==0 still fails)")
     ap.add_argument("--ggen", default=os.environ.get("GGEN_BIN") or shutil.which("ggen"))
     args = ap.parse_args()
 
@@ -187,8 +189,9 @@ def main() -> int:
         return 0
     if not args.ggen:
         print("[SKIP] ggen binary not found (set GGEN_BIN); no gate judged", file=sys.stderr)
-        return 1 if args.strict else 0
+        return 1  # nothing judged: pass==0
 
+    strict = not args.allow_skip
     counts = {"PASS": 0, "FAIL": 0, "SKIP": 0}
     for pack in args.pack:
         pack = pack.resolve()
@@ -210,7 +213,9 @@ def main() -> int:
             counts[verdict] += 1
             print(f"[{verdict}] {pack.name}/{gate.name}: {why}")
     print(f"SUMMARY pass={counts['PASS']} fail={counts['FAIL']} skip={counts['SKIP']}")
-    return 1 if counts["FAIL"] or (args.strict and counts["SKIP"]) else 0
+    if counts["FAIL"] or (strict and counts["SKIP"]) or counts["PASS"] == 0:
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

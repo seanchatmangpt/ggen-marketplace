@@ -1,0 +1,28 @@
+# MESSAGE: every IsaTarget has a Result slot from the closed set; OBSERVED_PASS only on ALIVE.
+PREFIX sim: <https://fmam.dev/ns/surety-isa-matrix#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?t a sim:IsaTarget .
+    FILTER NOT EXISTS { ?t sim:hasResult ?r }
+    BIND("ISA_WITHOUT_RESULT_SLOT" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?r a sim:Result .
+    FILTER NOT EXISTS { ?r sim:resultValue ?v }
+    BIND("RESULT_WITHOUT_VALUE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sim:Result ; sim:resultValue ?v .
+    FILTER(STR(?v) NOT IN ("UNVERIFIED", "OBSERVED_PASS", "FAIL", "REFUSED"))
+    BIND("RESULT_OUT_OF_VOCABULARY" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?t a sim:IsaTarget ; sim:hasResult ?r ; sim:standing ?s .
+    ?r sim:resultValue "OBSERVED_PASS" .
+    FILTER(STR(?s) != "ALIVE")
+    BIND("PASS_ON_NON_ALIVE_TARGET" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

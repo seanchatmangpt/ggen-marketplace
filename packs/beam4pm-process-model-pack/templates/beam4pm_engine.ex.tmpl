@@ -333,21 +333,25 @@ defmodule {{ module }} do
 {% if error_collapse == "any_key_raw" %}
     # bpm:ErrorCollapse_any_key_raw: any response carrying an "error" key is
     # an op failure, surfaced with the engine's raw message.
-    case JSON.decode!(out) do
-      %{"error" => msg} -> {:error, {:engine, msg}}
-      decoded -> {:ok, decoded}
+    case JSON.decode(out) do
+      {:ok, %{"error" => msg}} -> {:error, {:engine, msg}}
+      {:ok, decoded} -> {:ok, decoded}
+      {:error, reason} -> {:error, {:engine_bad_json, reason}}
     end
 {%- else %}
     # bpm:ErrorCollapse_single_key_inspect: only a response whose SOLE key is
     # "error" is an op failure. A response carrying "error" alongside other
     # top-level keys is a structured refusal envelope the caller needs whole,
     # so it passes through as {:ok, decoded} untouched.
-    case JSON.decode!(out) do
-      %{"error" => err} = decoded when map_size(decoded) == 1 ->
+    case JSON.decode(out) do
+      {:ok, %{"error" => err} = decoded} when map_size(decoded) == 1 ->
         {:error, {:engine, inspect(err)}}
 
-      decoded ->
+      {:ok, decoded} ->
         {:ok, decoded}
+
+      {:error, reason} ->
+        {:error, {:engine_bad_json, reason}}
     end
 {%- endif %}
   end

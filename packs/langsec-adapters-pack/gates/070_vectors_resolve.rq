@@ -1,0 +1,44 @@
+# MESSAGE: every vector must carry an id, an accept/refuse expectation and a target limit or
+# forbidden key. The COUNT sub-select fires when no vector exists (anti-vacuity).
+# Any row is a refusal.
+PREFIX lsa: <https://fmam.dev/ns/langsec-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?v) AS ?n) WHERE { ?v a lsa:Vector } }
+    FILTER(?n = 0)
+    BIND("NO_VECTORS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?v a lsa:Vector .
+    FILTER NOT EXISTS { ?v lsa:falsifies ?t }
+    FILTER NOT EXISTS { ?v lsa:falsifiesKey ?k }
+    BIND("VECTOR_UNBOUND" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a lsa:Vector .
+    FILTER NOT EXISTS { ?v lsa:vectorId ?i }
+    BIND("VECTOR_NO_ID" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a lsa:Vector .
+    OPTIONAL { ?v lsa:expect ?e }
+    FILTER(!BOUND(?e) || !(?e IN ("accept", "refuse", "split")))
+    BIND("VECTOR_BAD_EXPECT" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a lsa:Vector ; lsa:expect "split" .
+    FILTER NOT EXISTS {
+      ?v lsa:expectRust ?r ; lsa:expectTs ?t ; lsa:expectPython ?p .
+      FILTER(?r IN ("accept", "refuse") && ?t IN ("accept", "refuse") && ?p IN ("accept", "refuse"))
+    }
+    BIND("VECTOR_SPLIT_INCOMPLETE" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a lsa:Vector ; ?pp ?e .
+    FILTER(?pp IN (lsa:expectRust, lsa:expectTs, lsa:expectPython) && !(?e IN ("accept", "refuse")))
+    BIND("VECTOR_BAD_SCANNER_EXPECT" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

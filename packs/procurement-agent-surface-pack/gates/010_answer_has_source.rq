@@ -1,0 +1,35 @@
+# MESSAGE: every schema:Answer has a dcterms:source that is an IRI; every schema:Question has an
+# accepted Answer; every accepted answer is typed schema:Answer. The COUNT sub-select yields a row
+# when there are no Answers at all (anti-vacuity). Any row is a refusal.
+PREFIX schema: <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a a schema:Answer } }
+    FILTER(?n = 0)
+    BIND("NO_ANSWERS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?a a schema:Answer .
+    FILTER NOT EXISTS { ?a dcterms:source ?s . FILTER(isIRI(?s)) }
+    BIND("ANSWER_WITHOUT_SOURCE_IRI" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a schema:Answer ; dcterms:source ?s .
+    FILTER(!isIRI(?s))
+    BIND("ANSWER_SOURCE_NOT_IRI" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?q a schema:Question .
+    FILTER NOT EXISTS { ?q schema:acceptedAnswer ?a }
+    BIND("QUESTION_WITHOUT_ANSWER" AS ?violation)
+    BIND(STR(?q) AS ?detail)
+  } UNION {
+    ?q schema:acceptedAnswer ?a .
+    FILTER NOT EXISTS { ?a a schema:Answer }
+    BIND("ACCEPTED_ANSWER_NOT_TYPED" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,23 @@
+# MESSAGE: every AntibodyRule must declare ruleSizeBytes and it must be at most 1024. Any row is
+# a refusal. The harness separately enforces actual segment bytes <= declared.
+PREFIX ab: <https://fmam.dev/ns/airlock-antibody#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?r a ab:AntibodyRule .
+    FILTER NOT EXISTS { ?r ab:ruleSizeBytes ?s }
+    BIND("RULE_SIZE_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a ab:AntibodyRule ; ab:ruleSizeBytes ?s .
+    FILTER(?s > 1024)
+    BIND("RULE_SIZE_OVER_1024" AS ?violation)
+    BIND(CONCAT(STR(?r), " size=", STR(?s)) AS ?detail)
+  } UNION {
+    ?r a ab:AntibodyRule ; ab:ruleSizeBytes ?s .
+    FILTER(?s < 1)
+    BIND("RULE_SIZE_NOT_POSITIVE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

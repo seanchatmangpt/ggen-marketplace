@@ -1,0 +1,32 @@
+# MESSAGE: there is exactly one mutation Court, it carries courtName and all three expected counts, its courtName is ZD4-MUT-80 (unless it is explicitly marked mut:corpusKind "witness"), and the Court named ZD4-MUT-80 declares 80 mutants, 16 groups and group size 5 (16 x 5 = 80). Any row is a refusal.
+# Anti-vacuity: the COUNT sub-select always yields a row, so an empty Court family fires COURT_COUNT_NOT_1.
+# The 80/16/5 pin is scoped to courtName "ZD4-MUT-80". Reduced witness corpora (courtName MINI) escape the
+# COURT_NAME_NOT_ZD4 branch only through the explicit marker mut:corpusKind "witness"; an unmarked Court with any other
+# name (a shipped ontology that renamed itself to dodge the pin) is refused unconditionally.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a mut:Court } }
+    FILTER(?n != 1)
+    BIND("COURT_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a mut:Court .
+    FILTER NOT EXISTS { ?c mut:courtName ?nm ; mut:expectedMutants ?a ; mut:expectedGroups ?b ; mut:expectedGroupSize ?d }
+    BIND("COURT_FIELD_MISSING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a mut:Court ; mut:courtName "ZD4-MUT-80" ; mut:expectedMutants ?m ; mut:expectedGroups ?g ; mut:expectedGroupSize ?s .
+    FILTER(?m != 80 || ?g != 16 || ?s != 5)
+    BIND("COURT_NOT_80_16_5" AS ?violation)
+    BIND(CONCAT(STR(?m), "/", STR(?g), "/", STR(?s)) AS ?detail)
+  } UNION {
+    ?c a mut:Court ; mut:courtName ?nm .
+    FILTER(STR(?nm) != "ZD4-MUT-80")
+    FILTER NOT EXISTS { ?c mut:corpusKind "witness" }
+    BIND("COURT_NAME_NOT_ZD4" AS ?violation)
+    BIND(STR(?nm) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

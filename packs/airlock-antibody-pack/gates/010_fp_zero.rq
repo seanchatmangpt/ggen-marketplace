@@ -1,0 +1,34 @@
+# MESSAGE: every AntibodyRule must declare falsePositives = 0 and a falsifiedAgainstValid count
+# of at least 1. The COUNT sub-select always yields a row, so an empty rule family fires
+# RULE_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX ab: <https://fmam.dev/ns/airlock-antibody#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r a ab:AntibodyRule } }
+    FILTER(?n < 1)
+    BIND("RULE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r a ab:AntibodyRule .
+    FILTER NOT EXISTS { ?r ab:falsePositives ?p }
+    BIND("FP_COUNT_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a ab:AntibodyRule ; ab:falsePositives ?p .
+    FILTER(?p != 0)
+    BIND("FP_NONZERO" AS ?violation)
+    BIND(CONCAT(STR(?r), " fp=", STR(?p)) AS ?detail)
+  } UNION {
+    ?r a ab:AntibodyRule .
+    FILTER NOT EXISTS { ?r ab:falsifiedAgainstValid ?v }
+    BIND("FALSIFIED_COUNT_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a ab:AntibodyRule ; ab:falsifiedAgainstValid ?v .
+    FILTER(?v < 1)
+    BIND("FALSIFIED_AGAINST_EMPTY_CORPUS" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

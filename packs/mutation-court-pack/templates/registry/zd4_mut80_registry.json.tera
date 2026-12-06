@@ -1,0 +1,43 @@
+---
+to: "out/zd4_mut80_registry.json"
+force: true
+sparql:
+  court: |
+    PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+    SELECT ?courtName ?note
+    WHERE {
+      ?c a mut:Court ; mut:courtName ?courtName ; mut:note ?note .
+    }
+  mutants: |
+    PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+    SELECT ?seq ?id ?group ?repoRoot ?relPath ?status ?pendingReason ?anchor ?replacement ?cwd ?envKey ?envValue ?killCmd ?expectedSignature ?compileKill
+    WHERE {
+      ?m a mut:Mutant ;
+         mut:seq ?seq ;
+         mut:mutantId ?id ;
+         mut:inGroup ?g ;
+         mut:repoRoot ?repoRoot ;
+         mut:relPath ?relPath ;
+         mut:status ?status ;
+         mut:killCmd ?killCmd ;
+         mut:expectedSignature ?expectedSignature ;
+         mut:compileKill ?compileKillRaw .
+      ?g mut:groupName ?group .
+      OPTIONAL { ?m mut:pendingReason ?pendingReason }
+      OPTIONAL { ?m mut:anchor ?anchor }
+      OPTIONAL { ?m mut:replacement ?replacement }
+      OPTIONAL { ?m mut:cwd ?cwd }
+      OPTIONAL { ?m mut:envKey ?envKey }
+      OPTIONAL { ?m mut:envValue ?envValue }
+      BIND(STR(?compileKillRaw) AS ?compileKill)
+    }
+    ORDER BY ASC(?seq)
+---
+{% for c in court %}{
+  "court": {{ c.courtName | json_encode() | safe }},
+  "note": {{ c.note | json_encode() | safe }},
+  "mutants": [
+{% for m in mutants %}    {"id": {{ m.id | json_encode() | safe }}, "group": {{ m.group | json_encode() | safe }}, "repo_root": {{ m.repoRoot | json_encode() | safe }}, "rel_path": {{ m.relPath | json_encode() | safe }}, "status": {{ m.status | json_encode() | safe }}{% if m.pendingReason | default(value="") != "" %}, "pendingReason": {{ m.pendingReason | json_encode() | safe }}{% endif %}, "mutation": {% if m.status == "ACTIVE" %}{"anchor": {{ m.anchor | default(value="") | json_encode() | safe }}, "replacement": {{ m.replacement | default(value="") | json_encode() | safe }}}{% else %}null{% endif %}{% if m.cwd | default(value="") != "" %}, "cwd": {{ m.cwd | json_encode() | safe }}{% endif %}{% if m.envKey | default(value="") != "" %}, "env": { {{ m.envKey | json_encode() | safe }}: {{ m.envValue | default(value="") | json_encode() | safe }} }{% endif %}, "kill_cmd": {{ m.killCmd | json_encode() | safe }}, "expected_signature": {{ m.expectedSignature | json_encode() | safe }}, "compile_kill": {{ m.compileKill }}}{% if not loop.last %},{% endif %}
+{% endfor %}  ]
+}
+{% endfor %}

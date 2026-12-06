@@ -1,0 +1,26 @@
+# MESSAGE: an UNSUPPORTED construct must carry a non-empty reason and a typed refusalClass.
+# Any row is a refusal.
+PREFIX sqd: <https://fmam.dev/ns/snowflake-sql-dialect#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s .
+    FILTER(STR(?s) = "UNSUPPORTED")
+    FILTER NOT EXISTS { ?c sqd:reason ?r }
+    BIND("UNSUPPORTED_WITHOUT_REASON" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s ; sqd:reason ?r .
+    FILTER(STR(?s) = "UNSUPPORTED")
+    FILTER(STRLEN(STR(?r)) = 0)
+    BIND("UNSUPPORTED_EMPTY_REASON" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s .
+    FILTER(STR(?s) = "UNSUPPORTED")
+    FILTER NOT EXISTS { ?c sqd:refusalClass ?k }
+    BIND("UNSUPPORTED_WITHOUT_REFUSAL_CLASS" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,35 @@
+# MESSAGE: every scanner-scope limit needs a refuse vector (over the cap) and an accept vector (at
+# the cap), so the boundary is pinned on both sides. The COUNT sub-select fires when no scanner
+# limit exists (anti-vacuity). Any row is a refusal.
+PREFIX lsa: <https://fmam.dev/ns/langsec-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?l) AS ?n) WHERE { ?l a lsa:Limit ; lsa:scope "scanner" } }
+    FILTER(?n = 0)
+    BIND("NO_SCANNER_LIMITS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?l a lsa:Limit ; lsa:scope "scanner" .
+    FILTER NOT EXISTS { ?v a lsa:Vector ; lsa:falsifies ?l ; lsa:expect "refuse" }
+    BIND("LIMIT_NO_REFUSE_VECTOR" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  } UNION {
+    ?l a lsa:Limit ; lsa:scope "scanner" .
+    FILTER NOT EXISTS { ?v a lsa:Vector ; lsa:falsifies ?l ; lsa:expect "accept" }
+    BIND("LIMIT_NO_ACCEPT_VECTOR" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  } UNION {
+    # Depth boundary (scalar leaf counts; rust origin 1, TS/py origin 0): accept at N-1 nested
+    # containers, split at N (rust refuses), refuse at N+1.
+    ?l a lsa:Limit ; lsa:scope "scanner" ; lsa:name "MAX_DEPTH" ; lsa:value ?n .
+    VALUES (?off ?kind) { (-1 "accept") (0 "split") (1 "refuse") }
+    FILTER NOT EXISTS {
+      ?v a lsa:Vector ; lsa:falsifies ?l ; lsa:expect ?kind ; lsa:count ?c .
+      FILTER(?c = ?n + ?off)
+    }
+    BIND("DEPTH_BOUNDARY_VECTOR_MISSING" AS ?violation)
+    BIND(CONCAT(STR(?l), " ", ?kind) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

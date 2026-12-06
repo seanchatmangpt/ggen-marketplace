@@ -1,0 +1,24 @@
+# MESSAGE: REFUSED_DEADLINE_INCOMPLETE. Every eda:Deadline must carry an id, an xsd:date
+# deadlineDate and an IRI-valued eda:source. Each defect is a refusal row.
+PREFIX eda: <https://ggen.dev/ns/eda#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT ?deadline ?missing WHERE {
+  {
+    ?deadline a eda:Deadline .
+    VALUES (?prop ?missing) {
+      (eda:deadlineId "deadlineId")
+      (eda:deadlineDate "deadlineDate")
+      (eda:source "source")
+    }
+    FILTER NOT EXISTS { ?deadline ?prop ?x }
+  } UNION {
+    ?deadline a eda:Deadline ; eda:deadlineDate ?d .
+    FILTER(!isLiteral(?d) || DATATYPE(?d) != xsd:date)
+    BIND("deadlineDate-not-xsd-date" AS ?missing)
+  } UNION {
+    ?deadline a eda:Deadline ; eda:source ?s .
+    FILTER(!isIRI(?s))
+    BIND("source-not-iri" AS ?missing)
+  }
+}
+ORDER BY ?deadline ?missing

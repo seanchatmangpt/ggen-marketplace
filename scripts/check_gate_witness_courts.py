@@ -108,6 +108,9 @@ def main() -> int:
     args = parser.parse_args()
 
     configured = sorted(path.parent for path in args.packs.glob("*/gate-court.toml"))
+    if not configured:
+        print(f"SUBJECT_MISSING:GATE_WITNESS_COURT:no gate-court.toml under {args.packs}", file=sys.stderr)
+        return 2
     records: list[dict[str, object]] = []
     failures: list[str] = []
     for pack in configured:

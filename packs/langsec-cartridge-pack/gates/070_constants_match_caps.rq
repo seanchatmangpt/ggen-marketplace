@@ -1,0 +1,38 @@
+# MESSAGE: the CAP constant literal, with underscores stripped, must equal the declared
+# lsc:payloadCap (and lsc:outCap). Exactly one Cartridge and exactly one constant named CAP must
+# exist: the COUNT sub-selects always yield a row, so an empty graph fires
+# CARTRIDGE_COUNT_NOT_1 / CAP_CONSTANT_COUNT_NOT_1 (anti-vacuity branches). Any row is a refusal.
+PREFIX lsc: <https://fmam.dev/ns/langsec-cartridge#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a lsc:Cartridge } }
+    FILTER(?n != 1)
+    BIND("CARTRIDGE_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?k) AS ?m) WHERE { ?k a lsc:Constant ; lsc:name "CAP" } }
+    FILTER(?m != 1)
+    BIND("CAP_CONSTANT_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?k a lsc:Constant ; lsc:name "CAP" .
+    FILTER NOT EXISTS { ?k lsc:literal ?l }
+    BIND("CAP_LITERAL_MISSING" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  } UNION {
+    ?k a lsc:Constant ; lsc:name "CAP" ; lsc:literal ?l .
+    ?c a lsc:Cartridge ; lsc:payloadCap ?p .
+    FILTER(xsd:integer(REPLACE(STR(?l), "_", "")) != ?p)
+    BIND("CAP_LITERAL_NEQ_PAYLOAD_CAP" AS ?violation)
+    BIND(CONCAT(STR(?l), " != ", STR(?p)) AS ?detail)
+  } UNION {
+    ?k a lsc:Constant ; lsc:name "CAP" ; lsc:literal ?l .
+    ?c a lsc:Cartridge ; lsc:outCap ?p .
+    FILTER(xsd:integer(REPLACE(STR(?l), "_", "")) != ?p)
+    BIND("CAP_LITERAL_NEQ_OUT_CAP" AS ?violation)
+    BIND(CONCAT(STR(?l), " != ", STR(?p)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

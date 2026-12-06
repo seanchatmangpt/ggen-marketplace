@@ -1,0 +1,173 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix eda:  <https://ggen.dev/ns/eda#> .
+
+# EU statutory clocks as data. Sources: Regulation (EU) 2023/2854 (Data Act) Chapter VI and
+# Regulation (EU) 2024/2847 (Cyber Resilience Act) Article 14. Not legal advice.
+# eda:value/unit/bound = declared clock; eda:statutory* = the statutory figure it must match.
+
+# ---------------------------------------------------------------- vocabulary
+
+eda:Regulation a rdfs:Class ; rdfs:label "Regulation" .
+eda:Clock a rdfs:Class ; rdfs:label "Clock" ;
+    rdfs:comment "A statutory time limit: a maximum deadline or a minimum period." .
+eda:SwitchingProcess a rdfs:Class ; rdfs:label "SwitchingProcess" .
+eda:Step a rdfs:Class ; rdfs:label "Step" .
+eda:SwitchCharge a rdfs:Class ; rdfs:label "SwitchCharge" .
+
+eda:celex a rdf:Property ; rdfs:domain eda:Regulation ; rdfs:range xsd:string .
+eda:regulation a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range eda:Regulation .
+eda:clockId a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range xsd:string .
+eda:article a rdf:Property ; rdfs:range xsd:string .
+eda:unit a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range xsd:string ;
+    rdfs:comment "hours | days | working-days | months" .
+eda:bound a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range xsd:string ;
+    rdfs:comment "max (deadline not to be exceeded) | min (period not to be undercut)" .
+eda:value a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range xsd:integer .
+eda:statutoryUnit a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range xsd:string .
+eda:statutoryBound a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range xsd:string .
+eda:statutoryValue a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range xsd:integer .
+eda:needsLegalReview a rdf:Property ; rdfs:domain eda:Clock ; rdfs:range xsd:boolean .
+eda:hasStep a rdf:Property ; rdfs:domain eda:SwitchingProcess ; rdfs:range eda:Step .
+eda:stepKind a rdf:Property ; rdfs:domain eda:Step ; rdfs:range xsd:string .
+eda:amount a rdf:Property ; rdfs:domain eda:SwitchCharge ; rdfs:range xsd:decimal .
+eda:validFrom a rdf:Property ; rdfs:domain eda:SwitchCharge ; rdfs:range xsd:date .
+
+# ---------------------------------------------------------------- regulations
+
+eda:DataAct a eda:Regulation ;
+    rdfs:label "EU Data Act (Regulation (EU) 2023/2854)" ;
+    eda:celex "32023R2854" .
+
+eda:CRA a eda:Regulation ;
+    rdfs:label "Cyber Resilience Act (Regulation (EU) 2024/2847)" ;
+    eda:celex "32024R2847" .
+
+# ---------------------------------------------------------------- Data Act Chapter VI clocks
+
+eda:DA-NOTICE-MAX a eda:Clock ;
+    eda:clockId "DA-NOTICE-MAX" ; eda:regulation eda:DataAct ; eda:article "Art. 25(2)(d)" ;
+    rdfs:label "Maximum notice period for initiation of switching" ;
+    eda:unit "months" ; eda:bound "max" ; eda:value 2 ;
+    eda:statutoryUnit "months" ; eda:statutoryBound "max" ; eda:statutoryValue 2 .
+
+eda:DA-TRANSITION-MAX a eda:Clock ;
+    eda:clockId "DA-TRANSITION-MAX" ; eda:regulation eda:DataAct ; eda:article "Art. 25(2)(a)" ;
+    rdfs:label "Mandatory maximum transitional period" ;
+    eda:unit "days" ; eda:bound "max" ; eda:value 30 ;
+    eda:statutoryUnit "days" ; eda:statutoryBound "max" ; eda:statutoryValue 30 .
+
+eda:DA-UNFEASIBILITY-NOTICE a eda:Clock ;
+    eda:clockId "DA-UNFEASIBILITY-NOTICE" ; eda:regulation eda:DataAct ; eda:article "Art. 25(4)" ;
+    rdfs:label "Notice of technical unfeasibility after the switching request" ;
+    rdfs:comment "The Regulation does not define working days; day-counting convention needs legal review." ;
+    eda:unit "working-days" ; eda:bound "max" ; eda:value 14 ;
+    eda:statutoryUnit "working-days" ; eda:statutoryBound "max" ; eda:statutoryValue 14 ;
+    eda:needsLegalReview true .
+
+eda:DA-ALT-TRANSITION-MAX a eda:Clock ;
+    eda:clockId "DA-ALT-TRANSITION-MAX" ; eda:regulation eda:DataAct ; eda:article "Art. 25(4)" ;
+    rdfs:label "Alternative transitional period when 30 days is technically unfeasible" ;
+    eda:unit "months" ; eda:bound "max" ; eda:value 7 ;
+    eda:statutoryUnit "months" ; eda:statutoryBound "max" ; eda:statutoryValue 7 .
+
+eda:DA-RETRIEVAL-MIN a eda:Clock ;
+    eda:clockId "DA-RETRIEVAL-MIN" ; eda:regulation eda:DataAct ; eda:article "Art. 25(2)(g)" ;
+    rdfs:label "Minimum data retrieval period after the transitional period" ;
+    eda:unit "days" ; eda:bound "min" ; eda:value 30 ;
+    eda:statutoryUnit "days" ; eda:statutoryBound "min" ; eda:statutoryValue 30 .
+
+# ---------------------------------------------------------------- CRA Article 14 clocks
+
+eda:CRA-VULN-EARLY-WARNING a eda:Clock ;
+    eda:clockId "CRA-VULN-EARLY-WARNING" ; eda:regulation eda:CRA ; eda:article "Art. 14(2)" ;
+    rdfs:label "Early warning of an actively exploited vulnerability, from awareness" ;
+    eda:unit "hours" ; eda:bound "max" ; eda:value 24 ;
+    eda:statutoryUnit "hours" ; eda:statutoryBound "max" ; eda:statutoryValue 24 .
+
+eda:CRA-VULN-NOTIFICATION a eda:Clock ;
+    eda:clockId "CRA-VULN-NOTIFICATION" ; eda:regulation eda:CRA ; eda:article "Art. 14(2)" ;
+    rdfs:label "Vulnerability notification, from awareness" ;
+    eda:unit "hours" ; eda:bound "max" ; eda:value 72 ;
+    eda:statutoryUnit "hours" ; eda:statutoryBound "max" ; eda:statutoryValue 72 .
+
+eda:CRA-VULN-FINAL a eda:Clock ;
+    eda:clockId "CRA-VULN-FINAL" ; eda:regulation eda:CRA ; eda:article "Art. 14(2)" ;
+    rdfs:label "Final report on an actively exploited vulnerability, from availability of a corrective or mitigating measure" ;
+    eda:unit "days" ; eda:bound "max" ; eda:value 14 ;
+    eda:statutoryUnit "days" ; eda:statutoryBound "max" ; eda:statutoryValue 14 .
+
+eda:CRA-INCIDENT-EARLY-WARNING a eda:Clock ;
+    eda:clockId "CRA-INCIDENT-EARLY-WARNING" ; eda:regulation eda:CRA ; eda:article "Art. 14(4)" ;
+    rdfs:label "Early warning of a severe incident, from awareness" ;
+    eda:unit "hours" ; eda:bound "max" ; eda:value 24 ;
+    eda:statutoryUnit "hours" ; eda:statutoryBound "max" ; eda:statutoryValue 24 .
+
+eda:CRA-INCIDENT-NOTIFICATION a eda:Clock ;
+    eda:clockId "CRA-INCIDENT-NOTIFICATION" ; eda:regulation eda:CRA ; eda:article "Art. 14(4)" ;
+    rdfs:label "Severe incident notification, from awareness" ;
+    eda:unit "hours" ; eda:bound "max" ; eda:value 72 ;
+    eda:statutoryUnit "hours" ; eda:statutoryBound "max" ; eda:statutoryValue 72 .
+
+eda:CRA-INCIDENT-FINAL a eda:Clock ;
+    eda:clockId "CRA-INCIDENT-FINAL" ; eda:regulation eda:CRA ; eda:article "Art. 14(4)" ;
+    rdfs:label "Final report on a severe incident, after the incident notification" ;
+    eda:unit "months" ; eda:bound "max" ; eda:value 1 ;
+    eda:statutoryUnit "months" ; eda:statutoryBound "max" ; eda:statutoryValue 1 .
+
+# ---------------------------------------------------------------- canonical switching process
+
+eda:CanonicalSwitching a eda:SwitchingProcess ;
+    rdfs:label "Canonical Data Act switching process" ;
+    eda:hasStep eda:StepNotice, eda:StepTransition, eda:StepRetrieval, eda:StepErasure .
+
+eda:StepNotice a eda:Step ; eda:stepKind "notice" ; eda:article "Art. 25(2)(d)" ; rdfs:label "Notice" .
+eda:StepTransition a eda:Step ; eda:stepKind "transition" ; eda:article "Art. 25(2)(a)" ; rdfs:label "Transition" .
+eda:StepRetrieval a eda:Step ; eda:stepKind "retrieval" ; eda:article "Art. 25(2)(g)" ; rdfs:label "Retrieval" .
+eda:StepErasure a eda:Step ; eda:stepKind "erasure" ; eda:article "Art. 25(2)(h)" ;
+    rdfs:label "Full erasure of exportable data and digital assets after the retrieval period" .
+
+eda:CanonicalCharge a eda:SwitchCharge ;
+    rdfs:label "Switching charge from the Art. 29(1) cutoff" ;
+    eda:amount "0.00"^^xsd:decimal ; eda:validFrom "2027-01-12"^^xsd:date .
+
+# ---------------------------------------------------------------- SHACL shapes
+
+eda:ClockShape a sh:NodeShape ;
+    sh:targetClass eda:Clock ;
+    sh:property [ sh:path eda:clockId ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:regulation ; sh:class eda:Regulation ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:article ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:unit ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "hours" "days" "working-days" "months" ) ] ,
+                [ sh:path eda:bound ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "max" "min" ) ] ,
+                [ sh:path eda:value ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:minInclusive 1 ] ,
+                [ sh:path eda:statutoryUnit ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:statutoryBound ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:statutoryValue ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:minInclusive 1 ] ,
+                [ sh:path eda:needsLegalReview ; sh:datatype xsd:boolean ; sh:maxCount 1 ] .
+
+eda:RegulationShape a sh:NodeShape ;
+    sh:targetClass eda:Regulation ;
+    sh:property [ sh:path eda:celex ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path rdfs:label ; sh:minCount 1 ] .
+
+eda:SwitchingProcessShape a sh:NodeShape ;
+    sh:targetClass eda:SwitchingProcess ;
+    sh:property [ sh:path eda:hasStep ; sh:class eda:Step ; sh:minCount 1 ] .
+
+eda:StepShape a sh:NodeShape ;
+    sh:targetClass eda:Step ;
+    sh:property [ sh:path eda:stepKind ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:article ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+eda:SwitchChargeShape a sh:NodeShape ;
+    sh:targetClass eda:SwitchCharge ;
+    sh:property [ sh:path eda:amount ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:minInclusive 0.00 ] ,
+                [ sh:path eda:validFrom ; sh:datatype xsd:date ; sh:minCount 1 ; sh:maxCount 1 ] .

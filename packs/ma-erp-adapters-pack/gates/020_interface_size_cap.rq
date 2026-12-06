@@ -1,0 +1,19 @@
+# MESSAGE: every interface (airlock entry point) must declare a positive integer size cap.
+# Any row is a refusal.
+PREFIX mae: <https://fmam.dev/ns/ma-erp-adapters#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?i a mae:Interface .
+    FILTER NOT EXISTS { ?i mae:sizeCap ?c }
+    BIND("SIZE_CAP_MISSING" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    ?i a mae:Interface ; mae:sizeCap ?c .
+    FILTER(!isLiteral(?c) || DATATYPE(?c) != xsd:integer || ?c <= 0)
+    BIND("SIZE_CAP_NOT_POSITIVE_INTEGER" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

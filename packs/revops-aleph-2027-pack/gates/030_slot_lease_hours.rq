@@ -1,0 +1,28 @@
+# MESSAGE: every SlotLease (schema:Reservation) declares lease_hours in {24, 48}. The COUNT
+# sub-select always yields a row, so an empty lease family fires SLOT_LEASE_COUNT_ZERO
+# (anti-vacuity). Any row is a refusal.
+PREFIX schema: <https://schema.org/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?l) AS ?n) WHERE { ?l a schema:Reservation } }
+    FILTER(?n < 1)
+    BIND("SLOT_LEASE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?l a schema:Reservation .
+    FILTER NOT EXISTS {
+      ?l schema:additionalProperty ?pv .
+      ?pv schema:propertyID "lease_hours" ; schema:value ?h .
+    }
+    BIND("SLOT_LEASE_HOURS_MISSING" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  } UNION {
+    ?l a schema:Reservation ; schema:additionalProperty ?pv .
+    ?pv schema:propertyID "lease_hours" ; schema:value ?h .
+    FILTER(?h != 24 && ?h != 48)
+    BIND("SLOT_LEASE_HOURS_NOT_24_OR_48" AS ?violation)
+    BIND(STR(?h) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

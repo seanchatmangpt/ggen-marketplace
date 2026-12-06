@@ -1,0 +1,96 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix lsl: <https://fmam.dev/ns/langsec-library-cage#> .
+
+# Library-cage catalog. Standing of every row is catalog standing, not execution evidence.
+# CWE bits: ratified CWE_BIT_TABLE, /Users/sac/fmam/crates/fmam-abi/src/cve_unlock.rs
+# (bits 10..31 reserved). Memory-safety CWEs (119/125/787) are not in the table and are not claimed.
+# Cage status closed vocabulary: ALIVE | UNVERIFIED | UNSUPPORTED.
+# ALIVE only where a local cage exists (langsec-cartridge brotli/zstd, langsec-toml,
+# langsec-json-airlock) and carries an Evidence IRI.
+
+lsl:Library a rdfs:Class ; rdfs:label "Third-party parser library to be caged" .
+lsl:CweBit a rdfs:Class ; rdfs:label "Row of the ratified 10-bit CWE_BIT_TABLE" .
+
+# ---- CWE_BIT_TABLE (verbatim from cve_unlock.rs) ----
+lsl:bit0 a lsl:CweBit ; lsl:bitIndex 0 ; lsl:cweId 79  ; lsl:cweLabel "cross-site scripting" .
+lsl:bit1 a lsl:CweBit ; lsl:bitIndex 1 ; lsl:cweId 78  ; lsl:cweLabel "OS command injection" .
+lsl:bit2 a lsl:CweBit ; lsl:bitIndex 2 ; lsl:cweId 89  ; lsl:cweLabel "SQL injection" .
+lsl:bit3 a lsl:CweBit ; lsl:bitIndex 3 ; lsl:cweId 22  ; lsl:cweLabel "path traversal" .
+lsl:bit4 a lsl:CweBit ; lsl:bitIndex 4 ; lsl:cweId 352 ; lsl:cweLabel "cross-site request forgery" .
+lsl:bit5 a lsl:CweBit ; lsl:bitIndex 5 ; lsl:cweId 434 ; lsl:cweLabel "unrestricted upload of dangerous file type" .
+lsl:bit6 a lsl:CweBit ; lsl:bitIndex 6 ; lsl:cweId 502 ; lsl:cweLabel "deserialization of untrusted data" .
+lsl:bit7 a lsl:CweBit ; lsl:bitIndex 7 ; lsl:cweId 915 ; lsl:cweLabel "improperly controlled modification of dynamically-determined object attributes" .
+lsl:bit8 a lsl:CweBit ; lsl:bitIndex 8 ; lsl:cweId 94  ; lsl:cweLabel "code injection" .
+lsl:bit9 a lsl:CweBit ; lsl:bitIndex 9 ; lsl:cweId 200 ; lsl:cweLabel "exposure of sensitive information" .
+
+# ---- Libraries ----
+lsl:zlib a lsl:Library ; lsl:libId "zlib" ; lsl:libName "zlib (inflate)" ;
+  lsl:surface "DEFLATE/gzip stream decoder" ;
+  lsl:cweBit lsl:bit9 ; lsl:cageStatus "UNVERIFIED" ;
+  lsl:note "No local zlib cage; cartridge cage covers Brotli/Zstd only." .
+
+lsl:libpng a lsl:Library ; lsl:libId "libpng" ; lsl:libName "libpng" ;
+  lsl:surface "PNG chunk parser" ;
+  lsl:cweBit lsl:bit9 ; lsl:cageStatus "UNVERIFIED" ;
+  lsl:note "No local image cage." .
+
+lsl:libjpeg a lsl:Library ; lsl:libId "libjpeg" ; lsl:libName "libjpeg" ;
+  lsl:surface "JPEG marker/entropy decoder" ;
+  lsl:cweBit lsl:bit9 ; lsl:cageStatus "UNVERIFIED" ;
+  lsl:note "No local image cage." .
+
+lsl:expat a lsl:Library ; lsl:libId "expat" ; lsl:libName "expat" ;
+  lsl:surface "XML tokenizer with entity expansion" ;
+  lsl:cweBit lsl:bit3 , lsl:bit9 ; lsl:cageStatus "UNVERIFIED" ;
+  lsl:note "External-entity file read maps to path traversal and information exposure." .
+
+lsl:libxml2 a lsl:Library ; lsl:libId "libxml2" ; lsl:libName "libxml2" ;
+  lsl:surface "XML/HTML parser, XInclude, DTD loading" ;
+  lsl:cweBit lsl:bit3 , lsl:bit9 ; lsl:cageStatus "UNVERIFIED" ;
+  lsl:note "No local XML cage." .
+
+lsl:json_airlock a lsl:Library ; lsl:libId "langsec-json-airlock" ; lsl:libName "langsec-json-airlock" ;
+  lsl:surface "JSON document parser" ;
+  lsl:cweBit lsl:bit7 ; lsl:cageStatus "ALIVE" ;
+  lsl:evidence <file:///Users/sac/langsec-moved-from-fmam/crates/langsec-json-airlock/src/lib.rs> ;
+  lsl:note "Local Rust cage for the JSON format (duplicate keys CWE-436, __proto__/constructor/prototype keys CWE-1321, number limits); CWE-1321 is mapped to ratified bit7 (CWE-915). Not a binding of the json-c C library." .
+
+lsl:sqlite a lsl:Library ; lsl:libId "sqlite" ; lsl:libName "sqlite (parser entry)" ;
+  lsl:surface "SQL tokenizer/parser entry (sqlite3_prepare)" ;
+  lsl:cweBit lsl:bit2 , lsl:bit9 ; lsl:cageStatus "UNSUPPORTED" ;
+  lsl:note "No cage design admitted for the SQL parser entry." .
+
+lsl:protobuf a lsl:Library ; lsl:libId "protobuf" ; lsl:libName "protobuf" ;
+  lsl:surface "wire-format message decoder" ;
+  lsl:cweBit lsl:bit6 , lsl:bit9 ; lsl:cageStatus "UNVERIFIED" ;
+  lsl:note "No local protobuf cage." .
+
+lsl:yaml a lsl:Library ; lsl:libId "yaml" ; lsl:libName "libyaml" ;
+  lsl:surface "YAML scanner/parser (tags, anchors)" ;
+  lsl:cweBit lsl:bit6 , lsl:bit8 ; lsl:cageStatus "UNVERIFIED" ;
+  lsl:note "Tag-driven object construction maps to deserialization and code injection." .
+
+lsl:toml a lsl:Library ; lsl:libId "toml" ; lsl:libName "toml" ;
+  lsl:surface "TOML document parser" ;
+  lsl:cweBit lsl:bit3 , lsl:bit7 ; lsl:cageStatus "ALIVE" ;
+  lsl:evidence <file:///Users/sac/langsec-moved-from-fmam/crates/langsec-toml/src/lib.rs> ;
+  lsl:note "Local cage langsec-toml (dircap, safepath): symlink swap TAINT_CWE_22 (bit3), unknown keys refused CWE-915 (bit7)." .
+
+lsl:brotli a lsl:Library ; lsl:libId "brotli" ; lsl:libName "brotli" ;
+  lsl:surface "Brotli stream decoder" ;
+  lsl:cweBit lsl:bit9 ; lsl:cageStatus "ALIVE" ;
+  lsl:evidence <file:///Users/sac/langsec-moved-from-fmam/crates/langsec-cartridge/src/lib.rs> ;
+  lsl:note "Cage: langsec-cartridge Brotli prefilter (WBITS<=16); contract in langsec-cartridge-pack. bit9 (CWE-200) is the catalog mapping for the library's decoder exposure class only; langsec-cartridge source carries no CWE-200 refusal, so no CWE-200 enforcement is claimed." .
+
+lsl:zstd a lsl:Library ; lsl:libId "zstd" ; lsl:libName "zstd" ;
+  lsl:surface "Zstandard frame decoder" ;
+  lsl:cweBit lsl:bit9 ; lsl:cageStatus "ALIVE" ;
+  lsl:evidence <file:///Users/sac/langsec-moved-from-fmam/crates/langsec-cartridge/src/lib.rs> ;
+  lsl:note "Cage: langsec-cartridge static-slice Zstd decode; contract in langsec-cartridge-pack. bit9 (CWE-200) is the catalog mapping for the library's decoder exposure class only; langsec-cartridge source carries no CWE-200 refusal, so no CWE-200 enforcement is claimed." .
+
+lsl:openssl_asn1 a lsl:Library ; lsl:libId "openssl-asn1" ; lsl:libName "openssl ASN.1" ;
+  lsl:surface "DER/BER decoder (d2i, ASN1_item_d2i)" ;
+  lsl:cweBit lsl:bit6 , lsl:bit9 ; lsl:cageStatus "UNVERIFIED" ;
+  lsl:note "No local ASN.1 cage." .

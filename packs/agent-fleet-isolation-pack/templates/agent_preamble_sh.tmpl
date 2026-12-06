@@ -27,7 +27,7 @@ agent_name="${1:?usage: agent-preamble.sh <agent-name>}"
 {% endraw %}
 declare -A EXPECTED_WORKTREE=(
 {%- for row in agents %}
-  ["{{ row.name }}"]="{{ row.worktreePath }}"
+  [ '{{ row.name | replace(from="'", to="'\''") }}' ]='{{ row.worktreePath | replace(from="'", to="'\''") }}'
 {%- endfor %}
 )
 {% raw %}
@@ -50,14 +50,17 @@ fi
 
 mkdir -p evidence
 name_safe="$(echo "$agent_name" | tr -c 'a-zA-Z0-9_-' '_')"
-cat >> evidence/ontology.ttl <<EOF
+ttl_esc() { # escape for a Turtle string literal: fold CR/LF, then \ and "
+  printf '%s' "$1" | tr '\n\r' '  ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+agent_name_e="$(ttl_esc "$agent_name")"
+actual_toplevel_e="$(ttl_esc "$actual_toplevel")"
+actual_head_e="$(ttl_esc "$actual_head")"
+cat >> evidence/ontology.ttl <<'FLEET_PREAMBLE_EOF_c41d8e'
 @prefix fleet: <http://seanchatmangpt.github.io/packs/agent-fleet-isolation#> .
-fleet:assertion-${name_safe} a fleet:CwdAssertion ;
-    fleet:agentName "${agent_name}" ;
-    fleet:actualToplevel "${actual_toplevel}" ;
-    fleet:actualHeadOneline "${actual_head}" ;
-    fleet:matchesAssigned ${matches} .
-EOF
+FLEET_PREAMBLE_EOF_c41d8e
+printf 'fleet:assertion-%s a fleet:CwdAssertion ;\n    fleet:agentName "%s" ;\n    fleet:actualToplevel "%s" ;\n    fleet:actualHeadOneline "%s" ;\n    fleet:matchesAssigned %s .\n' \
+  "$name_safe" "$agent_name_e" "$actual_toplevel_e" "$actual_head_e" "$matches" >> evidence/ontology.ttl
 
 echo "agent '$agent_name' cwd assertion recorded: matchesAssigned=${matches}"
 if [ "$matches" != "true" ]; then

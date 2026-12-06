@@ -1,0 +1,69 @@
+# MESSAGE: REFUSED_PRIVATE_NAMESPACE — pack namespace law. Copied from
+# packs/mobile-ui-layout-pack/gates/000_forbid_private_namespaces.rq. Local delta: the pack's own
+# namespace https://fmam.dev/ns/airgap-qr-relay# is admitted (the ontology necessarily mints
+# predicates in it, as ggen-selfhost-court-pack does for its own namespace); the shacl-ui
+# whitelist entry is retained. Any other IRI outside the whitelist is a refusal. SELECT only;
+# any row = refusal.
+#
+# Whitelist: rdf, rdfs, xsd, sh, shui (slash form), and https://fmam.dev/ns/airgap-qr-relay#.
+
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+PREFIX sh:   <http://www.w3.org/ns/shacl#>
+PREFIX shui: <http://www.w3.org/ns/shacl-ui/>
+PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+
+SELECT DISTINCT ?violation ?iri ?role WHERE {
+  {
+    ?s ?iri ?o .
+    BIND("predicate" AS ?role)
+  } UNION {
+    ?s ?cp ?iri .
+    VALUES ?cp {
+      rdf:type
+      sh:targetClass sh:class sh:path sh:inversePath
+      sh:zeroOrMorePath sh:oneOrMorePath sh:zeroOrOnePath
+      sh:node sh:datatype sh:nodeKind
+      sh:property sh:not sh:qualifiedValueShape
+      sh:targetSubjectsOf sh:targetObjectsOf
+      sh:equals sh:disjoint sh:lessThan sh:lessThanOrEquals
+      sh:ignoredProperties
+      rdfs:subClassOf rdfs:subPropertyOf rdfs:domain rdfs:range
+      shui:viewer shui:editor shui:propertyRole shui:parentGroup
+    }
+    BIND("class-position" AS ?role)
+  } UNION {
+    ?iri ?dpred ?dobj .
+    FILTER(
+      (?dpred = rdf:type && (
+        ?dobj = rdfs:Class || ?dobj = owl:Class ||
+        ?dobj = sh:NodeShape || ?dobj = sh:PropertyShape ||
+        ?dobj = sh:PropertyGroup ||
+        ?dobj = owl:ObjectProperty || ?dobj = owl:DatatypeProperty ||
+        ?dobj = rdf:Property || ?dobj = owl:AnnotationProperty ||
+        ?dobj = shui:PropertyRole
+      )) ||
+      ?dpred = rdfs:subClassOf || ?dpred = rdfs:subPropertyOf ||
+      ?dpred = rdfs:domain || ?dpred = rdfs:range ||
+      ?dpred = sh:targetClass || ?dpred = sh:path
+    )
+    BIND("vocab-subject" AS ?role)
+  } UNION {
+    ?s ?p ?o .
+    FILTER(isLiteral(?o))
+    BIND(DATATYPE(?o) AS ?iri)
+    BIND("datatype" AS ?role)
+  }
+  FILTER(isIRI(?iri))
+  FILTER(
+    !STRSTARTS(STR(?iri), "http://www.w3.org/1999/02/22-rdf-syntax-ns#") &&
+    !STRSTARTS(STR(?iri), "http://www.w3.org/2000/01/rdf-schema#") &&
+    !STRSTARTS(STR(?iri), "http://www.w3.org/2001/XMLSchema#") &&
+    !STRSTARTS(STR(?iri), "http://www.w3.org/ns/shacl#") &&
+    !STRSTARTS(STR(?iri), "http://www.w3.org/ns/shacl-ui/") &&
+    !STRSTARTS(STR(?iri), "https://fmam.dev/ns/airgap-qr-relay#")
+  )
+  BIND("PRIVATE_NAMESPACE" AS ?violation)
+}
+ORDER BY ?role ?iri

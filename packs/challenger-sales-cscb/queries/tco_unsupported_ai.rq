@@ -1,0 +1,64 @@
+# LAW (ALEPH-OMNIBUS-27.1 lane CS5): THE HEADER ALWAYS EXISTS, LINE ROWS ARE
+# OPTIONAL. One row per ledger role carrying pack_iri / pack_version /
+# bin_suffix / ledger_role is REQUIRED; each typed UNSUPPORTED row
+# (source_status = UNSUPPORTED, NO amounts, NO source) adds rows via OPTIONAL.
+# With zero UNSUPPORTED rows the query still returns one row per ledger role
+# (line variables unbound), so the ggen static-rule common-key flatten keeps
+# the scalars bound and the rule renders for any conforming pack.
+# ?unsupported_line_total (pack-level COUNT subselect) is common to every row
+# and feeds the template's array lengths. These rows never enter the arbitrage
+# assert path; the harness lists them in the receipt under unsupported_lines
+# and holds the claim at ASPIRATIONAL-UNVERIFIED while any exist.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema:  <https://schema.org/>
+SELECT ?pack_iri ?pack_version ?bin_suffix ?ledger_role ?unsupported_line_total
+       ?line_id ?title ?needed_document
+WHERE {
+  ?pack dcterms:identifier "csct-ai-agent-tco" ;
+        schema:softwareVersion ?pack_version ;
+        schema:hasPart ?ledger , ?claim .
+  BIND(STR(?pack) AS ?pack_iri)
+  ?claim schema:additionalProperty
+        [ schema:propertyID "bin_suffix" ; schema:value ?bin_suffix ] .
+  ?ledger schema:additionalProperty
+          [ schema:propertyID "ledger_role" ; schema:value ?ledger_role ] .
+  {
+    # Pack-level count of typed UNSUPPORTED rows (single implicit group:
+    # aggregation without GROUP BY yields one row, COUNT = 0 over an empty
+    # WHERE) — common to every outer row. Fresh variable names because a
+    # sub-select is evaluated bottom-up.
+    SELECT (COUNT(?ul) AS ?unsupported_line_total)
+    WHERE {
+      ?up dcterms:identifier "csct-ai-agent-tco" ;
+          schema:hasPart ?uled .
+      ?uled schema:hasPart ?ul .
+      ?ul schema:additionalProperty
+          [ schema:propertyID "source_status" ; schema:value "UNSUPPORTED" ] ;
+          dcterms:title ?utitle ;
+          dcterms:description ?udoc .
+      FILTER NOT EXISTS {
+        ?ul schema:additionalProperty
+            [ schema:propertyID "amount_low_cents" ; schema:value ?ualo ] .
+      }
+      FILTER NOT EXISTS {
+        ?ul dcterms:source ?usrc .
+      }
+    }
+  }
+  OPTIONAL {
+    ?ledger schema:hasPart ?line .
+    ?line schema:additionalProperty
+          [ schema:propertyID "source_status" ; schema:value "UNSUPPORTED" ] ;
+          dcterms:title ?title ;
+          dcterms:description ?needed_document .
+    FILTER NOT EXISTS {
+      ?line schema:additionalProperty
+            [ schema:propertyID "amount_low_cents" ; schema:value ?any_lo ] .
+    }
+    FILTER NOT EXISTS {
+      ?line dcterms:source ?any_src .
+    }
+    BIND(STRAFTER(STR(?line), ":line:") AS ?line_id)
+  }
+}
+ORDER BY ?line_id

@@ -1,0 +1,43 @@
+# MESSAGE: REFUSED_WEAKENED_CLOCK. Clock figures are PINNED inside this gate (the VALUES table
+# below), never compared against in-graph statutory* values: editing eda:value and
+# eda:statutoryValue together cannot defeat it. The table mirrors the constants in
+# crates/fmam-gaps/src/eu_data_act.rs (STATUTORY) and the CRA Art. 14 rows of ontology.ttl.
+# Joined on eda:clockId. Rows: UNKNOWN_CLOCK_ID (clock id absent from the table) and
+# WEAKENED_CLOCK (bound/unit differs from the pin, a max clock above the pin, or a min clock
+# below the pin). A clock missing bound/unit/value is gate 050's refusal, not this gate's.
+PREFIX eda: <https://ggen.dev/ns/eda#>
+SELECT ?clock ?id ?reason ?bound ?unit ?value ?pinnedBound ?pinnedUnit ?pinnedValue WHERE {
+  ?clock a eda:Clock ;
+         eda:clockId ?idLit .
+  BIND(STR(?idLit) AS ?id)
+  OPTIONAL {
+    VALUES (?pid ?pinnedBound ?pinnedUnit ?pinnedValue) {
+      ("DA-NOTICE-MAX"              "max" "months"       2)
+      ("DA-TRANSITION-MAX"          "max" "days"         30)
+      ("DA-UNFEASIBILITY-NOTICE"    "max" "working-days" 14)
+      ("DA-ALT-TRANSITION-MAX"      "max" "months"       7)
+      ("DA-RETRIEVAL-MIN"           "min" "days"         30)
+      ("CRA-VULN-EARLY-WARNING"     "max" "hours"        24)
+      ("CRA-VULN-NOTIFICATION"      "max" "hours"        72)
+      ("CRA-VULN-FINAL"             "max" "days"         14)
+      ("CRA-INCIDENT-EARLY-WARNING" "max" "hours"        24)
+      ("CRA-INCIDENT-NOTIFICATION"  "max" "hours"        72)
+      ("CRA-INCIDENT-FINAL"         "max" "months"       1)
+    }
+    FILTER(?pid = ?id)
+  }
+  OPTIONAL { ?clock eda:bound ?bound }
+  OPTIONAL { ?clock eda:unit ?unit }
+  OPTIONAL { ?clock eda:value ?value }
+  BIND(
+    IF(!BOUND(?pid), "UNKNOWN_CLOCK_ID",
+      IF(BOUND(?value) && DATATYPE(?value) != <http://www.w3.org/2001/XMLSchema#integer>, "MISTYPED_VALUE",
+      IF(?bound != ?pinnedBound ||
+         ?unit != ?pinnedUnit ||
+         (?pinnedBound = "max" && ?value > ?pinnedValue) ||
+         (?pinnedBound = "min" && ?value < ?pinnedValue),
+         "WEAKENED_CLOCK", "")))
+    AS ?reason)
+  FILTER(BOUND(?reason) && ?reason != "")
+}
+ORDER BY ?clock ?reason

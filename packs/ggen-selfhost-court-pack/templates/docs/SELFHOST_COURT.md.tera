@@ -1,0 +1,53 @@
+---
+to: "docs/SELFHOST_COURT.md"
+force: true
+sparql:
+  court: |
+    PREFIX sdc: <https://fmam.dev/ns/selfhost-court#>
+    SELECT ?command ?algorithm
+    WHERE {
+      ?c a sdc:Court ; sdc:command ?command ; sdc:digestAlgorithm ?algorithm .
+    }
+  identities: |
+    PREFIX sdc: <https://fmam.dev/ns/selfhost-court#>
+    SELECT ?id ?isa ?version ?binaryEnv ?syncArgs
+    WHERE {
+      ?g a sdc:GeneratorIdentity ; sdc:isa ?isa ; sdc:version ?version ; sdc:binaryEnv ?binaryEnv ;
+         sdc:syncArgs ?syncArgs .
+      BIND(STRAFTER(STR(?g), "#") AS ?id)
+    }
+    ORDER BY ASC(?id)
+---
+# Selfhost court contract
+
+Standing: UNVERIFIED
+
+Projected by ggen from `ggen-selfhost-court-pack/ontology.ttl`. Do not hand-edit.
+
+## Law
+
+Two ProjectionRuns under two distinct GeneratorIdentity (distinct IRI and distinct binary digest)
+over identical ontologyDigest and packDigest must produce identical outputDigest values.
+
+{% for c in court %}## Court
+
+- Base command (every identity's sync args must start with it): `{{ c.command }}`
+- Digest algorithm: `{{ c.algorithm }}`
+{% endfor %}
+## Generator identities
+
+Each identity runs with its own sync args. The `--skip-ea-admission` flag (FM-LAW-015 admission)
+exists only in ggen 26.11.x; 26.9.x binaries refuse it, so they run plain `sync run`.
+
+| id | ISA | version | binary path env | exact argv (after binary) |
+|---|---|---|---|---|
+{% for i in identities %}| {{ i.id }} | {{ i.isa }} | {{ i.version }} | `{{ i.binaryEnv }}` | `{{ i.syncArgs }}` |
+{% endfor %}
+Two versions' outputs are comparable only to the extent the court measures: equal output digests
+under identical ontology and pack digests. Divergence is a valid FAIL result (exit 1), not an error.
+The receipt records the exact argv of each run at `runs[].argv`.
+
+## Orchestrator
+
+`orchestrator/selfhost_court.py --project DIR --receipt OUT.json` exits 0 (equal), 1 (diverge) or
+2 (REFUSED). The receipt carries `sha` (git HEAD of the project), `gate_command` and `exit_code`.

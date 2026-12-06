@@ -1,0 +1,271 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sqd: <https://fmam.dev/ns/snowflake-sql-dialect#> .
+
+# Snowflake SQL surface versus the fmam 0x0201 DataDuckdbQuery gate.
+# Gate source of truth: /Users/sac/fmam/crates/fmam-core/src/bank_02_data.rs
+#   parser: sqlparser 0.60.0 DuckDbDialect (line 15, 619); engine: frozen-duckdb 2.0.2.
+#   statement allowlist: gate_ast_statement lines 560-613; default arm line 612 refuses all else.
+#   refusal surface observed in-tree tests: RefusedExecutionError (SQL), RefusedBadEnvelope (JSON).
+# Standing law: exactly one of SUPPORTED | REWRITE | UNSUPPORTED per construct.
+#   SUPPORTED   = admitted by the gate walker AND maps to an exact DuckDB equivalent (evidence cited).
+#   REWRITE     = refused or non-DuckDB as written; a named rule yields an admitted form.
+#   UNSUPPORTED = typed refusal; reason recorded.
+# Evidence tag CODE-READ means the gate walker was read; no execution was performed by the
+# authoring lane. Evidence tag TEST names an in-tree Rust test that asserts the behavior.
+# Snowflake-specific syntax may additionally fail at the DuckDbDialect parse step
+# ('unparsable SQL refused', line 619); that also surfaces as a typed refusal.
+# SCOPE: every SUPPORTED standing holds for the aleph-user build only. Under the aleph-headless
+#   feature the 0x0201 SQL path returns 0xE507 (RefusedNotImplemented) before any SQL runs
+#   (tests bank_02_data.rs:1678 and :1746 branch on cfg!(feature = "aleph-headless")).
+# GATE-vs-ENGINE: SUPPORTED/REWRITE rest on the gate walker (CODE-READ) plus DuckDB semantics;
+#   gate admission does not prove the frozen-duckdb engine executes the form.
+# REWRITE caveats: RW05 (IFF) and RW06 (NVL) are gate-admitted as written (gate_function_name
+#   does not deny them); the REWRITE standing rests on engine function availability, which is
+#   UNVERIFIED, not on a gate refusal. RW01, RW07 and RW08 target forms are admitted by
+#   inspection only; no in-tree gate test exercises UNNEST-with-alias, json_extract_string
+#   or CAST AS JSON.
+# SC15 and SC17 are gate-admitted shapes that fail later at the engine (see rows).
+
+sqd:SqlConstruct a rdfs:Class ; rdfs:label "Snowflake SQL construct with a standing against the fmam SQL gate" .
+sqd:RewriteRule a rdfs:Class ; rdfs:label "Rewrite from a Snowflake form to a gate-admitted DuckDB form" .
+sqd:standing a rdf:Property .
+sqd:constructId a rdf:Property .
+sqd:snowflakeForm a rdf:Property .
+sqd:duckdbEquivalent a rdf:Property .
+sqd:evidence a rdf:Property .
+sqd:reason a rdf:Property .
+sqd:refusalClass a rdf:Property .
+sqd:rewriteRule a rdf:Property .
+sqd:ruleId a rdf:Property .
+sqd:fromForm a rdf:Property .
+sqd:toForm a rdf:Property .
+sqd:note a rdf:Property .
+
+# ------------------------------------------------------------------ SUPPORTED
+
+sqd:SC01 a sqd:SqlConstruct ; sqd:constructId "SC01" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "SELECT a, b FROM t WHERE c > 1 ORDER BY a" ;
+    sqd:duckdbEquivalent "SELECT a, b FROM t WHERE c > 1 ORDER BY a" ;
+    sqd:evidence "TEST bank_02_data.rs:1685 gate_statement('SELECT 1 AS copy_total') == Ok; CODE-READ gate_query 462-511, gate_select 422-447; SCOPE aleph-user" .
+
+sqd:SC02 a sqd:SqlConstruct ; sqd:constructId "SC02" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "WITH c AS (SELECT 1 AS a) SELECT a FROM c" ;
+    sqd:duckdbEquivalent "WITH c AS (SELECT 1 AS a) SELECT a FROM c" ;
+    sqd:evidence "TEST bank_02_data.rs:1686-1689 CTE with IN-subquery, ORDER BY, LIMIT gate == Ok; CODE-READ gate_query 472-476 walks cte_tables; SCOPE aleph-user" .
+
+sqd:SC03 a sqd:SqlConstruct ; sqd:constructId "SC03" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "row_number() OVER (PARTITION BY a ORDER BY b)" ;
+    sqd:duckdbEquivalent "row_number() OVER (PARTITION BY a ORDER BY b)" ;
+    sqd:evidence "TEST bank_02_data.rs:1690-1693 window fn without frame gate == Ok; CODE-READ gate_function 226-235 admits WindowSpec when window_frame is None; SCOPE aleph-user" .
+
+sqd:SC04 a sqd:SqlConstruct ; sqd:constructId "SC04" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "SELECT * FROM t QUALIFY row_number() OVER (PARTITION BY a ORDER BY b) = 1" ;
+    sqd:duckdbEquivalent "SELECT * FROM t QUALIFY row_number() OVER (PARTITION BY a ORDER BY b) = 1" ;
+    sqd:evidence "CODE-READ gate_select 440 walks s.qualify through gate_expr; DuckDB has native QUALIFY; no dedicated in-tree QUALIFY test was read; SCOPE aleph-user" .
+
+sqd:SC05 a sqd:SqlConstruct ; sqd:constructId "SC05" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "SELECT a FROM t1 UNION ALL SELECT a FROM t2" ;
+    sqd:duckdbEquivalent "SELECT a FROM t1 UNION ALL SELECT a FROM t2" ;
+    sqd:evidence "CODE-READ gate_set_expr 449-459 admits SetOperation and Values recursively; SCOPE aleph-user" .
+
+sqd:SC06 a sqd:SqlConstruct ; sqd:constructId "SC06" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "SELECT * FROM a INNER|LEFT|RIGHT|FULL JOIN b ON a.k = b.k; SELECT * FROM a CROSS JOIN b (no ON clause)" ;
+    sqd:duckdbEquivalent "SELECT * FROM a INNER|LEFT|RIGHT|FULL JOIN b ON a.k = b.k; SELECT * FROM a CROSS JOIN b" ;
+    sqd:evidence "CODE-READ gate_join_operator 353-379 admits Inner/Left/Right/FullOuter/CrossJoin/Semi/Anti; gate_join_constraint 346-351 walks ON and admits USING/NATURAL/None, so ON-joins and constraint-less CROSS JOIN are separate shapes (CROSS JOIN carries no ON); SCOPE aleph-user" .
+
+sqd:SC07 a sqd:SqlConstruct ; sqd:constructId "SC07" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "CREATE TABLE t AS SELECT 1 AS a" ;
+    sqd:duckdbEquivalent "CREATE TABLE t AS SELECT 1 AS a" ;
+    sqd:evidence "CODE-READ gate_ast_statement 563-582 admits CreateTable when not external/location/like/clone; query body gated; SCOPE aleph-user" .
+
+sqd:SC08 a sqd:SqlConstruct ; sqd:constructId "SC08" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "CREATE VIEW v AS SELECT a FROM t" ;
+    sqd:duckdbEquivalent "CREATE VIEW v AS SELECT a FROM t" ;
+    sqd:evidence "CODE-READ gate_ast_statement 583-586 admits CreateView with gated query; SCOPE aleph-user" .
+
+sqd:SC09 a sqd:SqlConstruct ; sqd:constructId "SC09" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "INSERT INTO t SELECT a FROM s" ;
+    sqd:duckdbEquivalent "INSERT INTO t SELECT a FROM s" ;
+    sqd:evidence "CODE-READ gate_ast_statement 587-599 admits Insert by table name without ON/assignments/RETURNING/PARTITION; SCOPE aleph-user" .
+
+sqd:SC10 a sqd:SqlConstruct ; sqd:constructId "SC10" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "DROP TABLE t" ;
+    sqd:duckdbEquivalent "DROP TABLE t" ;
+    sqd:evidence "CODE-READ gate_ast_statement 600 admits Drop after gate_relation_name on each name; SCOPE aleph-user" .
+
+sqd:SC11 a sqd:SqlConstruct ; sqd:constructId "SC11" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "SELECT a FROM t LIMIT 10 OFFSET 5" ;
+    sqd:duckdbEquivalent "SELECT a FROM t LIMIT 10 OFFSET 5" ;
+    sqd:evidence "CODE-READ gate_query 491-510 admits LimitOffset and OffsetCommaLimit; TEST bank_02_data.rs:1687 uses LIMIT 5; SCOPE aleph-user" .
+
+sqd:SC12 a sqd:SqlConstruct ; sqd:constructId "SC12" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "SELECT a, count(*) FROM t GROUP BY ALL" ;
+    sqd:duckdbEquivalent "SELECT a, count(*) FROM t GROUP BY ALL" ;
+    sqd:evidence "CODE-READ gate_select 443-446 admits GroupByExpr::All; DuckDB has native GROUP BY ALL; SCOPE aleph-user" .
+
+sqd:SC13 a sqd:SqlConstruct ; sqd:constructId "SC13" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "CASE WHEN a > 0 THEN 'p' ELSE 'n' END" ;
+    sqd:duckdbEquivalent "CASE WHEN a > 0 THEN 'p' ELSE 'n' END" ;
+    sqd:evidence "CODE-READ gate_expr 299-316 admits Case with operand, conditions and else; SCOPE aleph-user" .
+
+sqd:SC14 a sqd:SqlConstruct ; sqd:constructId "SC14" ; sqd:standing "SUPPORTED" ;
+    sqd:snowflakeForm "SELECT a FROM t WHERE name ILIKE 'a%'" ;
+    sqd:duckdbEquivalent "SELECT a FROM t WHERE name ILIKE 'a%'" ;
+    sqd:evidence "CODE-READ gate_expr 277-280 admits Like and ILike; SCOPE aleph-user" .
+
+# ------------------------------------------------------------------ REWRITE
+
+sqd:RW01 a sqd:RewriteRule ; sqd:ruleId "RW01" ;
+    sqd:fromForm "SELECT f.value FROM t, LATERAL FLATTEN(input => t.arr) f" ;
+    sqd:toForm "SELECT u.v FROM t, UNNEST(t.arr) AS u(v)" ;
+    sqd:note "FLATTEN is a Snowflake table function; DuckDB has no FLATTEN table function. UNNEST is admitted by gate_table_factor (TableFactor::UNNEST, line 408). Named-argument syntax may not parse under DuckDbDialect. FLATTEN options (path, outer, recursive, mode) and the index/key/path/this columns have no direct UNNEST column." .
+sqd:SC15 a sqd:SqlConstruct ; sqd:constructId "SC15" ; sqd:standing "REWRITE" ;
+    sqd:snowflakeForm "LATERAL FLATTEN(input => expr)" ;
+    sqd:duckdbEquivalent "UNNEST(expr)" ;
+    sqd:rewriteRule sqd:RW01 ;
+    sqd:evidence "CODE-READ gate_table_factor 402-405 (TableFactor::Function) and 393-399 (Table with args) only deny by function name; flatten is not in DENIED_FUNCTIONS 77-122, so the gate ADMITS a FLATTEN call; the failure is at the engine, which lacks a FLATTEN table function (engine behavior not executed by this lane)" .
+
+sqd:RW02 a sqd:RewriteRule ; sqd:ruleId "RW02" ;
+    sqd:fromForm "SELECT TOP 10 a FROM t ORDER BY a" ;
+    sqd:toForm "SELECT a FROM t ORDER BY a LIMIT 10" ;
+    sqd:note "gate_select line 423 refuses s.top as 'SELECT clause not admitted'." .
+sqd:SC16 a sqd:SqlConstruct ; sqd:constructId "SC16" ; sqd:standing "REWRITE" ;
+    sqd:snowflakeForm "SELECT TOP n ..." ;
+    sqd:duckdbEquivalent "SELECT ... LIMIT n" ;
+    sqd:rewriteRule sqd:RW02 ;
+    sqd:evidence "CODE-READ gate_select 423 refuses top; LIMIT admitted at gate_query 491-510" .
+
+sqd:RW03 a sqd:RewriteRule ; sqd:ruleId "RW03" ;
+    sqd:fromForm "SELECT sum(a) OVER w FROM t WINDOW w AS (PARTITION BY b)" ;
+    sqd:toForm "SELECT sum(a) OVER (PARTITION BY b) FROM t" ;
+    sqd:note "Inline the named window specification at each use. gate_select 431 refuses non-empty named_window. A named window carrying a frame remains UNSUPPORTED (see SC24)." .
+sqd:SC17 a sqd:SqlConstruct ; sqd:constructId "SC17" ; sqd:standing "REWRITE" ;
+    sqd:snowflakeForm "WINDOW w AS (...) clause" ;
+    sqd:duckdbEquivalent "inline OVER (...) per use" ;
+    sqd:rewriteRule sqd:RW03 ;
+    sqd:evidence "CODE-READ gate_select 431 refuses a non-empty WINDOW clause (named_window); gate_function 227 admits WindowType::NamedWindow unconditionally without resolving it, so an unresolved OVER w passes the gate and fails at the engine, not at the gate" .
+
+sqd:RW04 a sqd:RewriteRule ; sqd:ruleId "RW04" ;
+    sqd:fromForm "SELECT a FROM t ORDER BY a FETCH FIRST 5 ROWS ONLY" ;
+    sqd:toForm "SELECT a FROM t ORDER BY a LIMIT 5" ;
+    sqd:note "gate_query line 468 refuses q.fetch as 'query clause'. WITH TIES has no LIMIT equivalent." .
+sqd:SC18 a sqd:SqlConstruct ; sqd:constructId "SC18" ; sqd:standing "REWRITE" ;
+    sqd:snowflakeForm "FETCH FIRST n ROWS ONLY" ;
+    sqd:duckdbEquivalent "LIMIT n" ;
+    sqd:rewriteRule sqd:RW04 ;
+    sqd:evidence "CODE-READ gate_query 468 refuses fetch; LIMIT admitted 491-510" .
+
+sqd:RW05 a sqd:RewriteRule ; sqd:ruleId "RW05" ;
+    sqd:fromForm "IFF(cond, a, b)" ;
+    sqd:toForm "CASE WHEN cond THEN a ELSE b END" ;
+    sqd:note "Semantically identical for non-NULL cond; CASE falls to ELSE when cond is NULL, as IFF does." .
+sqd:SC19 a sqd:SqlConstruct ; sqd:constructId "SC19" ; sqd:standing "REWRITE" ;
+    sqd:snowflakeForm "IFF(cond, a, b)" ;
+    sqd:duckdbEquivalent "CASE WHEN cond THEN a ELSE b END" ;
+    sqd:rewriteRule sqd:RW05 ;
+    sqd:evidence "CODE-READ gate_function_name 136-157 does not deny iff, so the gate admits the call; REWRITE standing rests on engine function availability (UNVERIFIED), not on a gate refusal; the CASE form is gate-admitted (gate_expr 299-316)" .
+
+sqd:RW06 a sqd:RewriteRule ; sqd:ruleId "RW06" ;
+    sqd:fromForm "NVL(a, b)" ;
+    sqd:toForm "COALESCE(a, b)" ;
+    sqd:note "Two-argument NVL equals two-argument COALESCE." .
+sqd:SC20 a sqd:SqlConstruct ; sqd:constructId "SC20" ; sqd:standing "REWRITE" ;
+    sqd:snowflakeForm "NVL(a, b)" ;
+    sqd:duckdbEquivalent "COALESCE(a, b)" ;
+    sqd:rewriteRule sqd:RW06 ;
+    sqd:evidence "CODE-READ gate_function_name 136-157 does not deny nvl; REWRITE standing rests on engine function availability (UNVERIFIED), not on a gate refusal; COALESCE is a plain function name the gate admits" .
+
+sqd:RW07 a sqd:RewriteRule ; sqd:ruleId "RW07" ;
+    sqd:fromForm "SELECT v:a.b::string FROM t" ;
+    sqd:toForm "SELECT json_extract_string(v, '$.a.b') FROM t" ;
+    sqd:note "VARIANT colon path access is a dialect-specific expression node; gate_expr default arm line 321 refuses unlisted node kinds, and DuckDbDialect may fail to parse it. json_extract_string is not in DENIED_FUNCTIONS and does not match a denied prefix or suffix." .
+sqd:SC21 a sqd:SqlConstruct ; sqd:constructId "SC21" ; sqd:standing "REWRITE" ;
+    sqd:snowflakeForm "col:path.to.key (VARIANT path access)" ;
+    sqd:duckdbEquivalent "json_extract_string(col, '$.path.to.key')" ;
+    sqd:rewriteRule sqd:RW07 ;
+    sqd:evidence "CODE-READ gate_expr 321 refuses unlisted expression forms; gate_function_name 142-153 admits json_extract_string by name" .
+
+sqd:RW08 a sqd:RewriteRule ; sqd:ruleId "RW08" ;
+    sqd:fromForm "PARSE_JSON(s)" ;
+    sqd:toForm "CAST(s AS JSON)" ;
+    sqd:note "Cast is admitted by gate_expr line 281. Snowflake VARIANT null semantics differ from JSON null." .
+sqd:SC22 a sqd:SqlConstruct ; sqd:constructId "SC22" ; sqd:standing "REWRITE" ;
+    sqd:snowflakeForm "PARSE_JSON(s)" ;
+    sqd:duckdbEquivalent "CAST(s AS JSON)" ;
+    sqd:rewriteRule sqd:RW08 ;
+    sqd:evidence "CODE-READ gate_expr 281 admits Cast" .
+
+# ------------------------------------------------------------------ UNSUPPORTED
+
+sqd:SC23 a sqd:SqlConstruct ; sqd:constructId "SC23" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "COPY INTO @stage FROM t / COPY INTO t FROM @stage" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "Snowflake COPY INTO is refused. Under DuckDbDialect it most likely fails at the parse step (bank_02_data.rs:619, 'unparsable SQL refused'); if it were to parse to Statement::CopyIntoSnowflake, the explicit arm (601-602, message 611) refuses it. Which path fires is not exercised by an in-tree test." ;
+    sqd:evidence "CODE-READ parse step 619 and gate_ast_statement 601-611; TEST bank_02_data.rs:1696-1708 covers DuckDB COPY (Statement::Copy) forms only, not COPY INTO" .
+
+sqd:SC24 a sqd:SqlConstruct ; sqd:constructId "SC24" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "sum(a) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "Any window frame is refused by gate_function (bank_02_data.rs:229-231) with 'window frame refused'; no rewrite preserves frame semantics." ;
+    sqd:evidence "CODE-READ gate_function 226-235" .
+
+sqd:SC25 a sqd:SqlConstruct ; sqd:constructId "SC25" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "MERGE INTO t USING s ON ... WHEN MATCHED THEN ..." ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "Statement::Merge is not in the admitted statement list; the default arm (bank_02_data.rs:612) refuses it as 'statement class not admitted'." ;
+    sqd:evidence "CODE-READ gate_ast_statement 560-613" .
+
+sqd:SC26 a sqd:SqlConstruct ; sqd:constructId "SC26" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "UPDATE t SET a = 1 / DELETE FROM t" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "Update and Delete are not admitted statement classes; default arm bank_02_data.rs:612 refuses." ;
+    sqd:evidence "CODE-READ gate_ast_statement 560-613" .
+
+sqd:SC27 a sqd:SqlConstruct ; sqd:constructId "SC27" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "SELECT ... START WITH ... CONNECT BY PRIOR ..." ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "gate_select refuses connect_by (bank_02_data.rs:430); the DuckDB equivalent is WITH RECURSIVE, which needs a manual semantic rewrite that this pack does not assert." ;
+    sqd:evidence "CODE-READ gate_select 422-434" .
+
+sqd:SC28 a sqd:SqlConstruct ; sqd:constructId "SC28" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "SELECT * FROM t PIVOT (sum(v) FOR k IN ('a','b')) / UNPIVOT (...)" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "Pivot and Unpivot are TableFactor variants outside the admitted list; gate_table_factor default arm (bank_02_data.rs:409) refuses 'table factor not admitted'." ;
+    sqd:evidence "CODE-READ gate_table_factor 381-411" .
+
+sqd:SC29 a sqd:SqlConstruct ; sqd:constructId "SC29" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "CREATE STAGE / PUT file://... / GET @stage / LIST @stage / @stage references" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "Stage DDL and file transfer statements are not admitted classes (default arm bank_02_data.rs:612); file-path relations are refused by gate_relation_name (166-173)." ;
+    sqd:evidence "CODE-READ gate_ast_statement 612, gate_relation_name 160-179" .
+
+sqd:SC30 a sqd:SqlConstruct ; sqd:constructId "SC30" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "SELECT * REPLACE (expr AS col) FROM t" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "gate_wildcard_options refuses opt_replace (bank_02_data.rs:326) as 'wildcard REPLACE expression'." ;
+    sqd:evidence "CODE-READ gate_wildcard_options 325-330" .
+
+sqd:SC31 a sqd:SqlConstruct ; sqd:constructId "SC31" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "ALTER SESSION SET ... / SET var = ... / USE WAREHOUSE|DATABASE|SCHEMA" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "Statement::Set is explicitly refused (bank_02_data.rs:610); USE and ALTER fall to the default refusal arm (612). Session state is outside the in-memory sandbox." ;
+    sqd:evidence "CODE-READ gate_ast_statement 610-612; TEST bank_02_data.rs:1704 SET refused" .
+
+sqd:SC32 a sqd:SqlConstruct ; sqd:constructId "SC32" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "SELECT * FROM TABLE(INFER_SCHEMA(...)) / external-file table functions" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "TABLE(INFER_SCHEMA(...)) parses to a TableFactor::TableFunction, which is not in gate_table_factor's admitted list and falls to the default arm (bank_02_data.rs:409, 'table factor not admitted'). The name-based function denylist (77-122, 136-157: read_/write_/pragma_/iceberg_/delta_kernel_/st_read/ducklake_ prefixes, _scan/_scanner suffixes) applies only to the plain function-call form (402-405, 393-399), not this TABLE() wrapper." ;
+    sqd:evidence "CODE-READ gate_table_factor 381-411 default arm 409; gate_function_name 136-157 covers named external-file functions; TEST bank_02_data.rs:1711-1736 and 1880-1898 cover read_*/glob/query forms, not TABLE()" .
+
+sqd:SC33 a sqd:SqlConstruct ; sqd:constructId "SC33" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "CREATE EXTERNAL TABLE t LOCATION=@stage ..." ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "CreateTable with external, location, file_format, like, clone, inherits or external_volume is refused (bank_02_data.rs:564-574) as 'external CREATE TABLE'." ;
+    sqd:evidence "CODE-READ gate_ast_statement 563-574" .
+
+sqd:SC34 a sqd:SqlConstruct ; sqd:constructId "SC34" ; sqd:standing "UNSUPPORTED" ;
+    sqd:snowflakeForm "CREATE TABLE t CLONE s / CREATE TABLE t LIKE s" ;
+    sqd:refusalClass "RefusedExecutionError" ;
+    sqd:reason "ct.clone and ct.like are refused (bank_02_data.rs:567-568); materialize with CREATE TABLE AS SELECT instead (SC07), which is a different statement and not asserted as an equivalent." ;
+    sqd:evidence "CODE-READ gate_ast_statement 563-574" .

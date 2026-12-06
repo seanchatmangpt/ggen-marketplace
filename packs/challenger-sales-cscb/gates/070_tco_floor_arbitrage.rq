@@ -1,0 +1,46 @@
+# Any row = violation. Belt-and-braces for the floor claim: when the
+# conservative arbitrage is EVALUABLE (both sides carry sourced cents and the
+# aleph upper sum is > 0 — a zero denominator is never a vacuous pass), the
+# incumbent LOWER-bound sum must already meet floor_multiple x the aleph
+# UPPER-bound sum in integer arithmetic. The binary re-proves this in u128
+# checked arithmetic at runtime. A non-evaluable claim produces NO row here —
+# its honesty is carried by the pack's standing = ASPIRATIONAL-UNVERIFIED.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema:  <https://schema.org/>
+SELECT ?claim ?why
+WHERE {
+  ?claim schema:additionalProperty
+        [ schema:propertyID "floor_multiple" ; schema:value ?floor ] .
+  ?pack schema:hasPart ?claim , ?inc , ?aleph .
+  ?inc schema:additionalProperty
+      [ schema:propertyID "ledger_role" ; schema:value "incumbent" ] .
+  ?aleph schema:additionalProperty
+        [ schema:propertyID "ledger_role" ; schema:value "aleph" ] .
+  {
+    SELECT ?inc (SUM(?lo) AS ?inc_low)
+    WHERE {
+      ?inc schema:additionalProperty
+          [ schema:propertyID "ledger_role" ; schema:value "incumbent" ] ;
+          schema:hasPart ?l1 .
+      ?l1 schema:additionalProperty
+          [ schema:propertyID "amount_low_cents" ; schema:value ?lo ] .
+    }
+    GROUP BY ?inc
+  }
+  {
+    SELECT ?aleph (SUM(?hi) AS ?aleph_high)
+    WHERE {
+      ?aleph schema:additionalProperty
+            [ schema:propertyID "ledger_role" ; schema:value "aleph" ] ;
+            schema:hasPart ?l2 .
+      ?l2 schema:additionalProperty
+          [ schema:propertyID "amount_high_cents" ; schema:value ?hi ] .
+    }
+    GROUP BY ?aleph
+  }
+  FILTER(?aleph_high > 0)
+  FILTER(?inc_low < ?floor * ?aleph_high)
+  BIND(CONCAT("floor not met: incumbent_low_sum=", STR(?inc_low),
+              " < floor ", STR(?floor), " x aleph_high_sum=", STR(?aleph_high),
+              " -> 0xE506 RefusedBudgetExceeded") AS ?why)
+}

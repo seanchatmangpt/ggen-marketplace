@@ -1,0 +1,45 @@
+---
+to: ".well-known/agent-card.json"
+force: true
+sparql:
+  card: |
+    PREFIX schema: <https://schema.org/>
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    SELECT ?name ?description ?url ?version ?cap
+    WHERE {
+      ?c dcterms:identifier "agent-card" ; schema:name ?name ; schema:description ?description ;
+         schema:url ?url ; schema:softwareVersion ?version ; schema:additionalProperty ?pv .
+      ?pv schema:propertyID "agent_card_max_bytes" ; schema:value ?cap .
+    }
+  skills: |
+    PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    PREFIX schema: <https://schema.org/>
+    PREFIX rv: <urn:fmam:pack:revops-aleph-2027-pack:>
+    SELECT ?id ?notation ?name ?deadline ?target
+    WHERE {
+      ?r skos:inScheme rv:route-table ; dcterms:identifier ?id ; skos:notation ?notation ;
+         schema:name ?name ; schema:endDate ?deadline ; dcterms:references ?target .
+    }
+    ORDER BY ASC(?id)
+---
+{
+{% for c in card %}  "name": {{ c.name | json_encode() | safe }},
+  "description": {{ c.description | json_encode() | safe }},
+  "url": "{{ c.url }}",
+  "version": "{{ c.version }}",
+  "maxBytes": {{ c.cap }},
+{% endfor %}  "capabilities": { "streaming": false, "pushNotifications": false },
+  "defaultInputModes": ["application/json"],
+  "defaultOutputModes": ["application/json", "text/markdown"],
+  "authority": "SELECT != CONSTRUCT != DO; no DO authority; consequential DO only via Seat AS-01",
+  "skills": [
+{% for s in skills %}    {
+      "id": {{ s.id | json_encode() | safe }},
+      "name": {{ s.name | json_encode() | safe }},
+      "tags": [{{ s.notation | json_encode() | safe }}],
+      "deadline": "{{ s.deadline }}",
+      "targetPack": "{{ s.target }}"
+    }{% if not loop.last %},{% endif %}
+{% endfor %}  ]
+}

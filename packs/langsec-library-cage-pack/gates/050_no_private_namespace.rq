@@ -1,0 +1,28 @@
+# MESSAGE: evidence IRIs and library IRIs must not live in a private namespace. Witness-only gate:
+# a private IRI is refused in the data, the gate carries no allow-list of private hosts.
+PREFIX lsl: <https://fmam.dev/ns/langsec-library-cage#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?l a lsl:Library ; lsl:evidence ?e .
+    FILTER(isIRI(?e) && (
+      STRSTARTS(STR(?e), "urn:private:") ||
+      STRSTARTS(STR(?e), "https://private.") ||
+      STRSTARTS(STR(?e), "http://private.") ||
+      CONTAINS(STR(?e), ".internal/") ||
+      CONTAINS(STR(?e), "/private/")
+    ))
+    BIND("PRIVATE_NAMESPACE_EVIDENCE" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?l a lsl:Library .
+    FILTER(isIRI(?l) && (
+      STRSTARTS(STR(?l), "urn:private:") ||
+      STRSTARTS(STR(?l), "https://private.") ||
+      STRSTARTS(STR(?l), "http://private.")
+    ))
+    BIND("PRIVATE_NAMESPACE_LIBRARY" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

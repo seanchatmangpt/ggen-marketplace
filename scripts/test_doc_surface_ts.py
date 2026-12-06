@@ -6,14 +6,20 @@ full struct fields, doc comments) that the regex path cannot recover.
 """
 
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-pytest.importorskip("tree_sitter_rust")
-pytest.importorskip("tree_sitter_elixir")
+for _mod in ("tree_sitter_rust", "tree_sitter_elixir"):
+    if importlib.util.find_spec(_mod) is None:
+        pytest.skip(
+            f"LOUD_SKIP (pytest skip): missing prerequisite python module '{_mod}'; "
+            "install with: pip install -r scripts/requirements-doc-surface-ts.txt",
+            allow_module_level=True,
+        )
 
 _SPEC = importlib.util.spec_from_file_location(
     "gen_doc_surface",
@@ -109,7 +115,7 @@ def test_rust_same_idents_richer_signatures(rust_repo):
     assert t_fns["add"]["doc"] == "Adds two numbers."
     # structs/enums with full field fidelity on both paths, docs only on ts
     for kind, ident in (("struct", "Point"), ("enum", "Shape")):
-        r_it = _by_ident(regex, kind)[ident]
+        assert ident in _by_ident(regex, kind)
         t_it = _by_ident(ts, kind)[ident]
         assert t_it["signature"].startswith(ident + " {")
         assert t_it["doc"] != ""
@@ -137,25 +143,55 @@ def test_elixir_same_idents_richer_signatures(elixir_repo):
     assert ":none" in _by_ident(ts, "type")["t"]["signature"]
 
 
-def test_auto_falls_back_to_regex_without_ts(rust_repo, monkeypatch_ok=True):
-    saved = gds.TS_AVAILABLE
-    try:
-        setattr(gds, "TS_AVAILABLE", False)
-        surface = gds.extract_code(rust_repo, engine="auto")
-    finally:
-        setattr(gds, "TS_AVAILABLE", saved)
-    regex = gds.extract_code(rust_repo, engine="regex")
-    assert surface == regex
+# Real degraded path: a fresh interpreter whose import system refuses the
+# tree_sitter packages, so gen_doc_surface takes its genuine ImportError branch.
+_DEGRADED_DRIVER = """\
+import importlib.abc, importlib.util, json, sys
+from pathlib import Path
+
+class _Deny(importlib.abc.MetaPathFinder):
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0].startswith("tree_sitter"):
+            raise ImportError("tree_sitter denied for degraded-path test")
+        return None
+
+sys.meta_path.insert(0, _Deny())
+spec = importlib.util.spec_from_file_location("gds_degraded", sys.argv[1])
+gds = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gds)
+repo, engine = Path(sys.argv[2]), sys.argv[3]
+out = {"ts_available": gds.TS_AVAILABLE}
+try:
+    out["surface"] = gds.extract_code(repo, engine=engine)
+except RuntimeError as exc:
+    out["error"] = str(exc)
+print(json.dumps(out, sort_keys=True))
+"""
+
+
+def _run_degraded(repo, engine):
+    proc = subprocess.run(
+        [sys.executable, "-c", _DEGRADED_DRIVER,
+         str(Path(__file__).parent / "gen_doc_surface.py"), str(repo), engine],
+        capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
+def test_auto_falls_back_to_regex_without_ts(rust_repo):
+    degraded = _run_degraded(rust_repo, "auto")
+    assert degraded["ts_available"] is False
+    regex = _run_degraded(rust_repo, "regex")
+    assert degraded["surface"] == regex["surface"]
+    assert degraded["surface"] == json.loads(
+        json.dumps(gds.extract_code(rust_repo, engine="regex"), sort_keys=True))
 
 
 def test_engine_ts_raises_without_dependency(rust_repo):
-    saved = gds.TS_AVAILABLE
-    try:
-        setattr(gds, "TS_AVAILABLE", False)
-        with pytest.raises(RuntimeError, match="tree-sitter"):
-            gds.extract_code(rust_repo, engine="ts")
-    finally:
-        setattr(gds, "TS_AVAILABLE", saved)
+    degraded = _run_degraded(rust_repo, "ts")
+    assert degraded["ts_available"] is False
+    assert "tree-sitter" in degraded["error"]
 
 
 def test_cli_engine_flag_end_to_end(rust_repo):
@@ -253,7 +289,6 @@ def test_ts_routes_richer_than_regex(ash_router_repo):
     assert r_sigs <= t_sigs
     # every regex route verb/path appears on the TS surface with full prefix
     for it in r_routes.values():
-        verb, path = it["signature"].split(" ", 1)
         assert any(
             it2["signature"] == it["signature"]
             and it2["ident"].endswith(it["ident"])

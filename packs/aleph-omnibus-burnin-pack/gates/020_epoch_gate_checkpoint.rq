@@ -1,0 +1,23 @@
+# MESSAGE: every epoch needs a gate command and a mandatory checkpoint text.
+# Anti-vacuity: an empty epoch family fires NO_EPOCHS via the COUNT sub-select.
+PREFIX bio: <https://fmam.dev/ns/aleph-omnibus-burnin#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?e) AS ?n) WHERE { ?e a bio:Epoch } }
+    FILTER(?n = 0)
+    BIND("NO_EPOCHS" AS ?violation)
+    BIND("0" AS ?detail)
+  } UNION {
+    ?e a bio:Epoch .
+    FILTER NOT EXISTS { ?e bio:gate ?g . FILTER(STRLEN(STR(?g)) > 0) }
+    BIND("EPOCH_WITHOUT_GATE" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?e a bio:Epoch .
+    FILTER NOT EXISTS { ?e bio:checkpoint ?c . FILTER(STRLEN(STR(?c)) > 0) }
+    BIND("EPOCH_WITHOUT_CHECKPOINT" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,19 @@
+# MESSAGE: every Gage R&R study cites a dflss:CTQ (namespace owned by dflss-pack) via grr:measuresCTQ. Any row is a refusal.
+# Anti-vacuity: the COUNT sub-select always yields a row, so an empty Study family fires STUDY_COUNT_NOT_1.
+PREFIX grr:   <https://fmam.dev/ns/gage-rr#>
+PREFIX dflss: <https://ggen.dev/dflss#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a grr:Study } }
+    FILTER(?n != 1)
+    BIND("STUDY_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s a grr:Study .
+    FILTER NOT EXISTS { ?s grr:measuresCTQ ?q . ?q a dflss:CTQ }
+    BIND("STUDY_WITHOUT_DFLSS_CTQ" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

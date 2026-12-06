@@ -77,9 +77,9 @@ def _scripts_on_path() -> None:
 
 
 def _import_deploy():
-    """Lazy import of the deployer module; skip (not fail) while Lane 10 is in flight."""
+    """Lazy import of the deployer module; its absence FAILS (CLAUDE.md lists it as load-bearing)."""
     if not DEPLOY.is_file():
-        pytest.skip("scripts/deploy_aaif_solution.py not on disk yet (Lane 10)")
+        pytest.fail(f"load-bearing file missing: {DEPLOY} (scripts/deploy_aaif_solution.py)")
     _scripts_on_path()
     import importlib
     return importlib.import_module("deploy_aaif_solution")
@@ -222,33 +222,45 @@ class _Sim:
             [sys.executable, str(SIM)], cwd=ROOT, env=env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        deadline = time.time() + 30
-        while time.time() < deadline:
-            if self.proc.poll() is not None:
+        try:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                try:
+                    with urllib.request.urlopen(
+                            f"http://127.0.0.1:{self.port}/healthz", timeout=2) as r:
+                        if r.status == 200:
+                            return self
+                except OSError:
+                    # not listening yet (URLError/ConnectionError/timeout are all OSError).
+                    pass
+                # Non-200 or not listening: wait on the observable (sim process exit)
+                # with a bounded timeout: returns immediately if the sim died, else
+                # yields 0.1s before re-probe.
+                try:
+                    self.proc.wait(timeout=0.1)
+                except subprocess.TimeoutExpired:
+                    continue
                 raise RuntimeError("sim exited early")
-            try:
-                with urllib.request.urlopen(
-                        f"http://127.0.0.1:{self.port}/healthz", timeout=2) as r:
-                    if r.status == 200:
-                        return self
-            except Exception:
-                time.sleep(0.1)
-        raise RuntimeError("sim did not become healthy")
+            raise RuntimeError("sim did not become healthy")
+        except BaseException:
+            self.__exit__(None, None, None)
+            raise
 
     def __exit__(self, *exc):
-        if self.proc and self.proc.poll() is not None:
+        if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:
                 self.proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+                self.proc.wait(timeout=10)
         return False
 
     def seed(self, account_id: str = "acc-001", entitlement_id: str = "ent-001") -> None:
         base = f"http://127.0.0.1:{self.port}"
         for path, body in (
             (f"/v1/accounts/{account_id}:approve", {}),
-            (f"/v1/entitlements/ent-001:approve",
+            (f"/v1/entitlements/{entitlement_id}:approve",
              {"account": f"providers/demo-provider/accounts/{account_id}",
               "plan": "enterprise-unlimited"}),
         ):
@@ -375,7 +387,7 @@ def _snapshot(dist: Path) -> dict[str, bytes]:
 class TestHappyPathKindRail:
     def test_happy_path_kind_rail(self, tmp_path):
         if shutil.which("ggen") is None:
-            pytest.skip("ggen binary not on PATH")
+            pytest.skip("pytest skip: prerequisite binary 'ggen' not on PATH; install the admitted ggen runtime (see marketplace.toml)")
         solution_dir = _write_solution(tmp_path)
         receipts_dir = tmp_path / "receipts-root"
         with _Sim(tmp_path) as sim:
@@ -469,7 +481,7 @@ class TestIdempotentRedeploy:
         """Second deploy with dist/ present + matching prior receipt => exit 0,
         byte-identical dist, chain NOT forked (replay returns existing envelope)."""
         if shutil.which("ggen") is None:
-            pytest.skip("ggen binary not on PATH")
+            pytest.skip("pytest skip: prerequisite binary 'ggen' not on PATH; install the admitted ggen runtime (see marketplace.toml)")
         solution_dir = _write_solution(tmp_path)
         receipts_dir = tmp_path / "receipts-root"
         with _Sim(tmp_path) as sim:
@@ -497,7 +509,7 @@ class TestIdempotentRedeploy:
     def test_redeploy_changed_profile_exit_9_non_monotonic_grant(self, tmp_path):
         """Changed inputs under an already-paid slug => NON_MONOTONIC_GRANT (exit 9)."""
         if shutil.which("ggen") is None:
-            pytest.skip("ggen binary not on PATH")
+            pytest.skip("pytest skip: prerequisite binary 'ggen' not on PATH; install the admitted ggen runtime (see marketplace.toml)")
         solution_dir = _write_solution(tmp_path)
         receipts_dir = tmp_path / "receipts-root"
         with _Sim(tmp_path) as sim:
@@ -575,8 +587,7 @@ class TestForgedPriorReceipt:
         """The attack: drop a forged 'paid' receipt next to an existing dist/
         to trick the deployer into rmtree'ing the dist. Must refuse exit 13
         BEFORE the rmtree, leaving the dist byte-for-byte intact."""
-        if shutil.which("ggen") is None:
-            pytest.skip("ggen binary not on PATH")  # noqa: unreachable guard keeps court uniform
+        # Refusal (exit 13) precedes manufacture, so ggen is not required.
         solution_dir = _write_solution(tmp_path)
         receipts_dir = tmp_path / "receipts-root"
         dist = solution_dir / "dist"

@@ -1,0 +1,30 @@
+PREFIX gac: <http://seanchatmangpt.github.io/packs/graphlaw-ash-capability#>
+
+# One row per capability in registry order, with the consumer's optional OpBinding, crossed with
+# the projection target (same defaults as target.rq) so `to:` and the body read it from the op row.
+SELECT ?op_name ?op_order ?op_summary ?result_module ?binding_legacy ?binding_overrides ?namespace ?path_prefix ?copyright_holder
+WHERE {
+  ?capability a gac:Capability ;
+    gac:opName ?op_name ;
+    gac:opOrder ?op_order ;
+    gac:opSummary ?op_summary .
+  OPTIONAL {
+    ?binding a gac:OpBinding ;
+      gac:bindingOp ?op_name .
+    OPTIONAL { ?binding gac:bindingResultModule ?result_module }
+    OPTIONAL { ?binding gac:bindingLegacy ?legacy_flag }
+    OPTIONAL { ?binding gac:bindingOverrides ?overrides_flag }
+  }
+  OPTIONAL {
+    ?target a gac:ProjectionTarget .
+    OPTIONAL { ?target gac:targetNamespace ?target_namespace }
+    OPTIONAL { ?target gac:targetPathPrefix ?target_path_prefix }
+    OPTIONAL { ?target gac:targetCopyrightHolder ?target_holder }
+  }
+  BIND(COALESCE(STR(?legacy_flag), "false") AS ?binding_legacy)
+  BIND(COALESCE(STR(?overrides_flag), "false") AS ?binding_overrides)
+  BIND(COALESCE(STR(?target_namespace), "AshGraphLaw") AS ?namespace)
+  BIND(COALESCE(STR(?target_path_prefix), "ash_graphlaw") AS ?path_prefix)
+  BIND(COALESCE(STR(?target_holder), "graphlaw contributors") AS ?copyright_holder)
+}
+ORDER BY ?op_order

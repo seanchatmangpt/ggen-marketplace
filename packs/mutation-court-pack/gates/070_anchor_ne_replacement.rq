@@ -1,0 +1,18 @@
+# MESSAGE: an ACTIVE mutant's replacement must differ from its anchor (a no-op mutation can never be killed). Any row is a refusal.
+# Anti-vacuity: a corpus with zero ACTIVE mutants fires NO_ACTIVE_MUTANTS.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?m a mut:Mutant ; mut:status "ACTIVE" ; mut:anchor ?a ; mut:replacement ?r .
+    FILTER(STR(?a) = STR(?r))
+    BIND("ANCHOR_EQUALS_REPLACEMENT" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mut:Mutant ; mut:status "ACTIVE" } }
+    FILTER(?n = 0)
+    BIND("NO_ACTIVE_MUTANTS" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -182,7 +182,7 @@ Tier signals are structural observations (gates, templates, class), not ALIVE cl
 | github-controloutcome-observation-pack | 26.8.25 | project | native-gates, verifier-gates, templates |
 | governance-gate-pack | 26.9.26 | project | native-gates, templates |
 | governed-runtime-adapter-pack | 0.1.0 | semantic | native-gates |
-| graphlaw-ash-capability-pack | 26.9.30 | projection | native-gates, templates |
+| graphlaw-ash-capability-pack | 26.11.25 | projection | native-gates, templates |
 | greene-licensing-case-pack | 0.1.0 | projection | native-gates, templates |
 | gym-autonomic-crown-pack | 26.8.28 | project | native-gates, templates |
 | gym-ci-toolchain-bblock-pack | 0.1.0 | projection | native-gates, templates |

@@ -1,0 +1,36 @@
+# MESSAGE: every Endpoint carries a unique endpointId and exactly a boolean-typed
+# egressFeeExposed flag (EU Data Act exposure is declared, never implied). The COUNT sub-select
+# fires EGRESS_ENDPOINT_COUNT_ZERO on an empty family (anti-vacuity). Any row is a refusal.
+PREFIX cbs: <https://fmam.dev/ns/cloud-bi-shim#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?e) AS ?n) WHERE { ?e a cbs:Endpoint } }
+    FILTER(?n = 0)
+    BIND("EGRESS_ENDPOINT_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint .
+    FILTER NOT EXISTS { ?e cbs:egressFeeExposed ?f }
+    BIND("ENDPOINT_WITHOUT_EGRESS_FLAG" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint ; cbs:egressFeeExposed ?f .
+    FILTER(DATATYPE(?f) != xsd:boolean)
+    BIND("EGRESS_FLAG_NOT_BOOLEAN" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint .
+    FILTER NOT EXISTS { ?e cbs:endpointId ?i }
+    BIND("ENDPOINT_WITHOUT_ID" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?e1 a cbs:Endpoint ; cbs:endpointId ?i .
+    ?e2 a cbs:Endpoint ; cbs:endpointId ?i .
+    FILTER(STR(?e1) < STR(?e2))
+    BIND("ENDPOINT_ID_DUPLICATE" AS ?violation)
+    BIND(CONCAT(STR(?i), ": ", STR(?e1), " , ", STR(?e2)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

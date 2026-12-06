@@ -1,0 +1,45 @@
+# MESSAGE: every rpl:VerdictDiff must carry a fossilId, belong to a defined rpl:ReplayRun, and
+# carry both a beforeStatus and an afterStatus that are defined rpl:Status individuals (the
+# RefusalCode set from fmam_abi). The COUNT sub-select always yields a row, so an empty
+# VerdictDiff family fires VERDICT_DIFF_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX rpl: <https://fmam.dev/ns/counterfactual-replay#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?d) AS ?n) WHERE { ?d a rpl:VerdictDiff } }
+    FILTER(?n = 0)
+    BIND("VERDICT_DIFF_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?d a rpl:VerdictDiff .
+    FILTER NOT EXISTS { ?d rpl:fossilId ?f }
+    BIND("DIFF_WITHOUT_FOSSIL_ID" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  } UNION {
+    ?d a rpl:VerdictDiff .
+    FILTER NOT EXISTS { ?d rpl:beforeStatus ?b }
+    BIND("DIFF_WITHOUT_BEFORE_STATUS" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  } UNION {
+    ?d a rpl:VerdictDiff .
+    FILTER NOT EXISTS { ?d rpl:afterStatus ?a }
+    BIND("DIFF_WITHOUT_AFTER_STATUS" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  } UNION {
+    ?d a rpl:VerdictDiff ; rpl:beforeStatus ?b .
+    FILTER NOT EXISTS { ?b a rpl:Status }
+    BIND("DIFF_BEFORE_STATUS_UNDEFINED" AS ?violation)
+    BIND(CONCAT(STR(?d), " -> ", STR(?b)) AS ?detail)
+  } UNION {
+    ?d a rpl:VerdictDiff ; rpl:afterStatus ?a .
+    FILTER NOT EXISTS { ?a a rpl:Status }
+    BIND("DIFF_AFTER_STATUS_UNDEFINED" AS ?violation)
+    BIND(CONCAT(STR(?d), " -> ", STR(?a)) AS ?detail)
+  } UNION {
+    ?d a rpl:VerdictDiff .
+    FILTER NOT EXISTS { ?d rpl:run ?r . ?r a rpl:ReplayRun }
+    BIND("DIFF_WITHOUT_REPLAY_RUN" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

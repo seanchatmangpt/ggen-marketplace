@@ -1,0 +1,35 @@
+# MESSAGE: a BroadcastRing must have at least one member and may broadcast only AntibodyRules
+# whose falsePositives is 0 and falsifiedAgainstValid >= 1. Any row is a refusal.
+PREFIX ab: <https://fmam.dev/ns/airlock-antibody#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?g a ab:BroadcastRing .
+    FILTER NOT EXISTS { ?g ab:ringMember ?m }
+    BIND("RING_WITHOUT_MEMBER" AS ?violation)
+    BIND(STR(?g) AS ?detail)
+  } UNION {
+    ?g a ab:BroadcastRing .
+    FILTER NOT EXISTS { ?g ab:broadcastsRule ?r }
+    BIND("RING_BROADCASTS_NOTHING" AS ?violation)
+    BIND(STR(?g) AS ?detail)
+  } UNION {
+    ?g a ab:BroadcastRing ; ab:broadcastsRule ?r .
+    FILTER NOT EXISTS { ?r a ab:AntibodyRule }
+    BIND("RING_BROADCASTS_NON_RULE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?g a ab:BroadcastRing ; ab:broadcastsRule ?r .
+    ?r a ab:AntibodyRule .
+    FILTER NOT EXISTS { ?r ab:falsePositives 0 }
+    BIND("RING_BROADCASTS_UNADMITTED_FP" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?g a ab:BroadcastRing ; ab:broadcastsRule ?r .
+    ?r a ab:AntibodyRule .
+    FILTER NOT EXISTS { ?r ab:falsifiedAgainstValid ?v . FILTER(?v >= 1) }
+    BIND("RING_BROADCASTS_UNFALSIFIED" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

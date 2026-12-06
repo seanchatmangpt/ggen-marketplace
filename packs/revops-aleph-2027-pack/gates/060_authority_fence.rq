@@ -1,0 +1,29 @@
+# MESSAGE: SELECT != CONSTRUCT != DO fence. Route R4 must name Seat AS-01 and the three verbs in
+# its scopeNote, and no policy node may assert odrl:action odrl:execute (this pack carries no DO
+# authority). The R4 sub-select always yields a row when R4 is absent (anti-vacuity).
+# Any row is a refusal.
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX odrl: <http://www.w3.org/ns/odrl/2/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r dcterms:identifier "R4" } }
+    FILTER(?n != 1)
+    BIND("R4_ROUTE_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r dcterms:identifier "R4" .
+    FILTER NOT EXISTS {
+      ?r skos:scopeNote ?s .
+      FILTER(CONTAINS(?s, "AS-01") && CONTAINS(?s, "SELECT") && CONTAINS(?s, "CONSTRUCT") && CONTAINS(?s, "DO"))
+    }
+    BIND("R4_FENCE_OR_SEAT_AS01_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?x odrl:action odrl:execute .
+    BIND("EXECUTE_ACTION_ASSERTED" AS ?violation)
+    BIND(STR(?x) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

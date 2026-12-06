@@ -1,0 +1,46 @@
+# MESSAGE: every VEX not_affected row must carry a non-empty justification and cwe_unlock_mask 0
+# (fmam: mask == 0 is the only not_affected path; a non-zero mask is affected). A row with an
+# unknown status, or an affected row whose mask is 0, is also refused. The COUNT sub-select always
+# yields a row, so an empty VexStatement family fires VEX_COUNT_ZERO (anti-vacuity branch).
+# Any row is a refusal.
+PREFIX crs: <https://fmam.dev/ns/eu-cra-srp-vex#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?v) AS ?n) WHERE { ?v a crs:VexStatement } }
+    FILTER(?n < 1)
+    BIND("VEX_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?v a crs:VexStatement .
+    FILTER NOT EXISTS { ?v crs:status ?st }
+    BIND("VEX_STATUS_MISSING" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a crs:VexStatement ; crs:status ?st .
+    FILTER(?st NOT IN ("not_affected", "affected", "under_investigation"))
+    BIND("VEX_STATUS_UNKNOWN" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a crs:VexStatement ; crs:status "not_affected" .
+    FILTER NOT EXISTS { ?v crs:justification ?j . FILTER(STRLEN(STR(?j)) > 0) }
+    BIND("NOT_AFFECTED_JUSTIFICATION_MISSING" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a crs:VexStatement ; crs:status "not_affected" .
+    FILTER NOT EXISTS { ?v crs:cweUnlockMask ?m }
+    BIND("NOT_AFFECTED_MASK_MISSING" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?v a crs:VexStatement ; crs:status "not_affected" ; crs:cweUnlockMask ?m .
+    FILTER(?m != 0)
+    BIND("NOT_AFFECTED_MASK_NONZERO" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?v a crs:VexStatement ; crs:status "affected" ; crs:cweUnlockMask ?m .
+    FILTER(?m = 0)
+    BIND("AFFECTED_MASK_ZERO" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

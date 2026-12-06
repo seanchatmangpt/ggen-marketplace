@@ -1,0 +1,60 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sdc: <https://fmam.dev/ns/selfhost-court#> .
+
+# Diverse-double-compiling court (DfCM composition C20). Law: for any Comparison, the two
+# ProjectionRuns use two distinct GeneratorIdentity (distinct IRI and distinct binary digest) over
+# identical ontologyDigest and packDigest, and their outputDigest values must be equal. Runs and
+# Comparisons are recorded facts (produced by the orchestrator receipt); this ontology declares the
+# court policy and the two generator roles. Digests of binaries are runtime facts, never authored.
+
+# ---------------------------------------------------------------- classes
+sdc:Court a rdfs:Class ; rdfs:label "Court" ;
+    rdfs:comment "The court policy: one instance, the sync command and the digest algorithm." .
+sdc:GeneratorIdentity a rdfs:Class ; rdfs:label "GeneratorIdentity" ;
+    rdfs:comment "One generator binary: ISA, version, binary digest." .
+sdc:ProjectionRun a rdfs:Class ; rdfs:label "ProjectionRun" ;
+    rdfs:comment "One sync run under one identity, with ontology, pack and output digests." .
+sdc:Comparison a rdfs:Class ; rdfs:label "Comparison" ;
+    rdfs:comment "Pairing of two ProjectionRuns with a verdict (equal | diverge)." .
+
+# ---------------------------------------------------------------- properties
+sdc:command a rdf:Property ; rdfs:comment "Common base verb (sync run) every identity's syncArgs starts with." .
+sdc:syncArgs a rdf:Property ; rdfs:comment "Per-identity argv tail passed to that generator binary (whitespace-separated)." .
+sdc:digestAlgorithm a rdf:Property ; rdfs:comment "Mandatory digest algorithm (sha256)." .
+sdc:isa a rdf:Property ; rdfs:comment "Instruction set architecture triple of the generator." .
+sdc:version a rdf:Property ; rdfs:comment "Generator release version." .
+sdc:generatorDigest a rdf:Property ; rdfs:comment "sha256 hex (64) of the generator binary; recorded at run time." .
+sdc:binaryEnv a rdf:Property ; rdfs:comment "Environment variable naming the generator binary path." .
+sdc:usesGenerator a rdf:Property ; rdfs:comment "ProjectionRun to GeneratorIdentity." .
+sdc:ontologyDigest a rdf:Property ; rdfs:comment "sha256 hex (64) over the input Turtle files." .
+sdc:packDigest a rdf:Property ; rdfs:comment "sha256 hex (64) over ggen.toml, pack.toml and templates." .
+sdc:outputDigest a rdf:Property ; rdfs:comment "sha256 hex (64) over the post-sync tree (receipts excluded)." .
+sdc:leftRun a rdf:Property ; rdfs:comment "Comparison to first ProjectionRun." .
+sdc:rightRun a rdf:Property ; rdfs:comment "Comparison to second ProjectionRun." .
+sdc:verdict a rdf:Property ; rdfs:comment "equal | diverge." .
+
+# ---------------------------------------------------------------- court policy
+sdc:court a sdc:Court ;
+    sdc:command "sync run" ;
+    sdc:digestAlgorithm "sha256" .
+
+# ---------------------------------------------------------------- generator roles
+# Each identity carries its own syncArgs (whitespace-separated argv tail passed to the binary):
+# the --skip-ea-admission flag (FM-LAW-015 admission) exists only in ggen 26.11.x, so a 26.9.x
+# identity must run plain "sync run". The Court command is the common base verb every syncArgs
+# must start with.
+# stage0: reference generator (ggen 26.9.28 at /opt/homebrew/bin/ggen in the coordinator run).
+sdc:stage0 a sdc:GeneratorIdentity ;
+    sdc:isa "aarch64-apple-darwin" ;
+    sdc:version "26.9.28" ;
+    sdc:syncArgs "sync run" ;
+    sdc:binaryEnv "GGEN_BIN_STAGE0" .
+
+# candidate: generator under qualification (ggen 26.11.5).
+sdc:candidate a sdc:GeneratorIdentity ;
+    sdc:isa "aarch64-apple-darwin" ;
+    sdc:version "26.11.5" ;
+    sdc:syncArgs "sync run --skip-ea-admission" ;
+    sdc:binaryEnv "GGEN_BIN_CANDIDATE" .

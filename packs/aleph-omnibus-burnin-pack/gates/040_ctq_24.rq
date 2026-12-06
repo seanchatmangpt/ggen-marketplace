@@ -1,0 +1,18 @@
+# MESSAGE: exactly 24 CTQ rows (CTQ-U01..U24), each with a target.
+# The COUNT sub-select always yields a row: an empty CTQ family fires CTQ_COUNT_NOT_24.
+PREFIX bio: <https://fmam.dev/ns/aleph-omnibus-burnin#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?q) AS ?n) WHERE { ?q a bio:CTQ } }
+    FILTER(?n != 24)
+    BIND("CTQ_COUNT_NOT_24" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?q a bio:CTQ .
+    FILTER NOT EXISTS { ?q bio:target ?t }
+    BIND("CTQ_WITHOUT_TARGET" AS ?violation)
+    BIND(STR(?q) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,65 @@
+---
+to: "policy/hypothetical_policy.json"
+force: true
+sparql:
+  options: |
+    PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+    SELECT DISTINCT ?name ?value
+    WHERE {
+      ?r a hrc:Rule ; hrc:enforcesOption ?o .
+      ?o hrc:optionName ?name ; hrc:optionValue ?value .
+    }
+    ORDER BY ASC(?name)
+  cartridge: |
+    PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+    SELECT ?cid ?version ?alg ?placeholder
+    WHERE {
+      ?c a hrc:Cartridge ; hrc:cartridgeId ?cid ; hrc:version ?version ;
+         hrc:digestAlgorithm ?alg ; hrc:digestPlaceholder ?placeholder .
+    }
+  rules: |
+    PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+    SELECT ?ruleId ?ord ?kind ?field ?comparison ?threshold ?status ?code ?codeName ?summary
+    WHERE {
+      ?r a hrc:Rule ; hrc:ruleId ?ruleId ; hrc:ruleOrder ?ord ; hrc:ruleKind ?kind ;
+         hrc:field ?field ; hrc:comparison ?comparison ; hrc:threshold ?threshold ;
+         hrc:thresholdStatus ?status ; hrc:summary ?summary ; hrc:refusesWith ?rc .
+      ?rc hrc:code ?code ; hrc:name ?codeName .
+    }
+    ORDER BY ASC(?ord)
+  allowed: |
+    PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+    SELECT ?ruleId ?value
+    WHERE {
+      ?a a hrc:AllowedValue ; hrc:ofRule ?r ; hrc:value ?value .
+      ?r hrc:ruleId ?ruleId .
+    }
+    ORDER BY ASC(?ruleId) ASC(?value)
+---
+{
+{% for o in options %}  {{ o.name | json_encode() | safe }}: {{ o.value }},
+{% endfor %}{% for c in cartridge %}  "schema": "hypothetical-rule-policy/1",
+  "standing": "ILLUSTRATIVE",
+  "cartridge": {
+    "id": {{ c.cid | json_encode() | safe }},
+    "version": {{ c.version | json_encode() | safe }},
+    "digestAlgorithm": {{ c.alg | json_encode() | safe }},
+    "digest": {{ c.placeholder | json_encode() | safe }}
+  },
+{% endfor %}  "hypotheticalRules": [
+{% for r in rules %}    {
+      "ruleId": {{ r.ruleId | json_encode() | safe }},
+      "kind": {{ r.kind | json_encode() | safe }},
+      "field": {{ r.field | json_encode() | safe }},
+      "comparison": {{ r.comparison | json_encode() | safe }},
+      "threshold": {{ r.threshold }},
+      "thresholdStatus": {{ r.status | json_encode() | safe }},
+      "refusalCode": {{ r.code | json_encode() | safe }},
+      "refusalName": {{ r.codeName | json_encode() | safe }},
+      "summary": {{ r.summary | json_encode() | safe }}
+    }{% if not loop.last %},{% endif %}
+{% endfor %}  ],
+  "allowLists": [
+{% for a in allowed %}    { "ruleId": {{ a.ruleId | json_encode() | safe }}, "value": {{ a.value | json_encode() | safe }} }{% if not loop.last %},{% endif %}
+{% endfor %}  ]
+}

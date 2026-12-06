@@ -1,0 +1,41 @@
+# MESSAGE: every hrc:Rule must refuse with a defined hrc:RefusalCode whose code is in the
+# fmam_abi RefusalCode refusal set {0xE501..0xE50A}. The COUNT sub-selects always yield a row,
+# so an empty Rule or RefusalCode family fires a *_COUNT_ZERO violation (anti-vacuity branch).
+# Any row is a refusal.
+PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r a hrc:Rule } }
+    FILTER(?n = 0)
+    BIND("RULE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a hrc:RefusalCode } }
+    FILTER(?n = 0)
+    BIND("REFUSAL_CODE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r a hrc:Rule .
+    FILTER NOT EXISTS { ?r hrc:refusesWith ?c }
+    BIND("RULE_WITHOUT_REFUSAL_CODE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a hrc:Rule ; hrc:refusesWith ?c .
+    FILTER NOT EXISTS { ?c a hrc:RefusalCode }
+    BIND("UNDEFINED_REFUSAL_CODE" AS ?violation)
+    BIND(CONCAT(STR(?r), " -> ", STR(?c)) AS ?detail)
+  } UNION {
+    ?c a hrc:RefusalCode .
+    FILTER NOT EXISTS { ?c hrc:code ?code }
+    BIND("REFUSAL_CODE_WITHOUT_CODE" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a hrc:RefusalCode ; hrc:code ?code .
+    FILTER(!(STR(?code) IN ("0xE501", "0xE502", "0xE503", "0xE504", "0xE505",
+                            "0xE506", "0xE507", "0xE508", "0xE509", "0xE50A")))
+    BIND("REFUSAL_CODE_OUTSIDE_ABI_SET" AS ?violation)
+    BIND(STR(?code) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

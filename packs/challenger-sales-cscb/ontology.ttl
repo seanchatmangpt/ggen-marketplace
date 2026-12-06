@@ -294,3 +294,264 @@ cscb:run-001 a cscb:CSCBRun ;
     rdfs:label "Positive control CSCB run" ;
     cscb:verdictOn cscb:arc-001 ;
     cscb:hasVerdict cscb:ADOPTED .
+
+# =============================================================================
+# TCO EXTENSION (pack 26.9.0, lane CS2, ALEPH-OMNIBUS-27.1) — INSERT-ONLY:
+# every pre-existing IRI above is preserved verbatim. Self-refusing
+# u64-cents Challenger proof harnesses (RFC-2026-0042 SL-001/002/003).
+# Consumer fact packs live in the fmam repository (packs/csct_*_tco.ttl) and
+# express ledgers purely with public vocabularies (prov:Entity line nodes +
+# schema:PropertyValue value-rows); each property below names the exact
+# schema:propertyID string fact packs must use — that propertyID vocabulary
+# is the interlock contract for the csct_sap_ecc_tco and csct_ai_agent_tco
+# packs. Line IRIs MUST contain the segment ":line:" (the extraction queries
+# derive line_id from it).
+# =============================================================================
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix schema:  <https://schema.org/> .
+
+# --- Classes -------------------------------------------------------------------
+
+cscb:TcoLedger a rdfs:Class ;
+    rdfs:label "TCO Ledger" ;
+    rdfs:comment """One role-side (incumbent | aleph) of a TCO comparison, carried
+    as a prov:Entity whose schema:additionalProperty value-rows name the role and
+    whose schema:hasPart links the line items. Fact-pack shape: public vocabulary
+    only; this class is the family-side type of the same node.""" .
+
+cscb:TcoLineItem a rdfs:Class ;
+    rdfs:label "TCO Line Item" ;
+    rdfs:comment """One money or annotation row of a TCO ledger. A sourced line
+    carries dcterms:source (resolvable IRI) + dcterms:issued (xsd:date as-of) and
+    both conservative bounds as amount_low_cents/amount_high_cents
+    (xsd:unsignedLong, exact u64 cents; a published range a-b becomes BOTH
+    bounds, never a midpoint). A line whose source is not resolvable ships with
+    source_status = UNSUPPORTED and NO amount properties at all — an absent
+    amount is the typed UNSUPPORTED row; there is no unsourced number in the
+    graph.""" .
+
+cscb:TcoClaim a rdfs:Class ;
+    rdfs:label "TCO Arbitrage Claim" ;
+    rdfs:comment """The floor claim a harness asserts: arbitrage =
+    sum(incumbent amount_low_cents) / sum(aleph amount_high_cents) >=
+    floor_multiple, computed in exact integer cents (u128 cross-multiply, no
+    division, no float). Non-evaluable (either side has no sourced cents) is
+    never a pass: the claim stays ASPIRATIONAL-UNVERIFIED.""" .
+
+# --- Property bindings (family terms; fact packs use the propertyID strings) ---
+
+cscb:ledgerRole a rdf:Property ;
+    rdfs:domain cscb:TcoLedger ;
+    rdfs:range xsd:string ;
+    rdfs:comment """PropertyID "ledger_role" on the ledger's
+    schema:PropertyValue row. Closed vocabulary: incumbent | aleph.""" .
+
+cscb:amountLowCents a rdf:Property ;
+    rdfs:domain cscb:TcoLineItem ;
+    rdfs:range xsd:unsignedLong ;
+    rdfs:comment """PropertyID "amount_low_cents" on the line's
+    schema:PropertyValue row: conservative LOWER bound in exact u64 cents.
+    xsd:unsignedLong only — decimal/double money literals are refused
+    (gates/060_tco_sourced_cents.rq).""" .
+
+cscb:amountHighCents a rdf:Property ;
+    rdfs:domain cscb:TcoLineItem ;
+    rdfs:range xsd:unsignedLong ;
+    rdfs:comment """PropertyID "amount_high_cents": UPPER bound in exact u64
+    cents. Both bounds are always recorded for a range; the harness judges the
+    conservative pair (incumbent lower bound over aleph upper bound).""" .
+
+cscb:lineClass a rdf:Property ;
+    rdfs:domain cscb:TcoLineItem ;
+    rdfs:range xsd:string ;
+    rdfs:comment """PropertyID "line_class": closed set spend | cost | rate |
+    annotation | measurement. Only spend (incumbent) and cost (aleph) lines
+    carry amounts and enter the arbitrage assert path.""" .
+
+cscb:sourceStatus a rdf:Property ;
+    rdfs:domain cscb:TcoLineItem ;
+    rdfs:range xsd:string ;
+    rdfs:comment """PropertyID "source_status": VERIFIED-CONDITIONAL (source
+    resolves; disclose exact measurement constraints in dcterms:description) or
+    UNSUPPORTED (no resolvable source yet: NO amounts, NO dcterms:source, the
+    claim stays ASPIRATIONAL-UNVERIFIED).""" .
+
+cscb:floorMultiple a rdf:Property ;
+    rdfs:domain cscb:TcoClaim ;
+    rdfs:range xsd:unsignedLong ;
+    rdfs:comment """PropertyID "floor_multiple": the minimum conservative
+    arbitrage multiple the harness self-refuses below (refusal 0xE506
+    RefusedBudgetExceeded).""" .
+
+cscb:asOfMaxAgeDays a rdf:Property ;
+    rdfs:domain cscb:TcoClaim ;
+    rdfs:range xsd:unsignedLong ;
+    rdfs:comment """PropertyID "as_of_max_age_days": a sourced line's
+    dcterms:issued must lie within this many days of the pack version date;
+    older witnesses are refused 0xE503 RefusedWitnessInvalid. Pack fact,
+    default 400.""" .
+
+cscb:arbitrageFormula a rdf:Property ;
+    rdfs:domain cscb:TcoClaim ;
+    rdfs:range xsd:string ;
+    rdfs:comment """PropertyID "arbitrage_formula": the exact conservative
+    formula string, e.g. sum(incumbent amount_low_cents) /
+    sum(aleph amount_high_cents).""" .
+
+cscb:tcoStanding a rdf:Property ;
+    rdfs:domain cscb:TcoClaim ;
+    rdfs:range xsd:string ;
+    rdfs:comment """PropertyID "standing": the honest CSCT standing of the claim
+    (VERIFIED | VERIFIED-CONDITIONAL | DEFECT-OPEN | ASPIRATIONAL-UNVERIFIED |
+    LOUD-BLOCKED). Flips in-source only via a pack edit + gates; never by the
+    binary.""" .
+
+# --- Refusal codes (skos:notation law; same identifiers as fmam packs) ---------
+
+cscb:refused-witness-invalid a skos:Concept ;
+    dcterms:identifier "refused_witness_invalid" ;
+    skos:notation "0xE503" ;
+    schema:name "RefusedWitnessInvalid (0xE503)" ;
+    dcterms:description "A TCO line carries amounts but lacks a resolvable dcterms:source or an as-of date within as_of_max_age_days; an in-memory mutant stripping a source trips the same refusal." .
+
+cscb:refused-budget-exceeded a skos:Concept ;
+    dcterms:identifier "refused_budget_exceeded" ;
+    skos:notation "0xE506" ;
+    schema:name "RefusedBudgetExceeded (0xE506)" ;
+    dcterms:description "The conservative arbitrage floor is evaluable (both sides have sourced cents, aleph upper sum > 0) and NOT met; the harness refuses to emit the claim." .
+
+cscb:refused-bad-envelope a skos:Concept ;
+    dcterms:identifier "refused_bad_envelope" ;
+    skos:notation "0xE502" ;
+    schema:name "RefusedBadEnvelope (0xE502)" ;
+    dcterms:description "The harness ran without naming its exact graph (--ledger path absent) or the two-way sum recomputation disagrees." .
+
+# --- Positive-control TCO corpus (pack-local self-verification ONLY; renders
+#     under selfverify/, never into a consumer; values are synthetic controls
+#     sourced to the pack's own control witness) --------------------------------
+
+cscb:tco-control-pack a prov:Entity, schema:Dataset ;
+    dcterms:identifier "csct-bi-tco" ;
+    schema:softwareVersion "26.9.0-control" ;
+    dcterms:description "Positive control for the TCO query/template/gate family (synthetic values; not a sales claim)." ;
+    schema:hasPart cscb:tco-control-inc, cscb:tco-control-aleph, cscb:tco-control-claim .
+
+cscb:tco-control-inc a prov:Entity, cscb:TcoLedger ;
+    dcterms:title "Control incumbent ledger" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "ledger_role" ; schema:value "incumbent" ] ;
+    schema:hasPart cscb:tco-control-inc:line:alpha, cscb:tco-control-inc:line:beta .
+
+cscb:tco-control-inc:line:alpha a prov:Entity, cscb:TcoLineItem ;
+    dcterms:title "Control spend line alpha" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "amount_low_cents" ; schema:value "123456789"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "amount_high_cents" ; schema:value "234567890"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "line_class" ; schema:value "spend" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "source_status" ; schema:value "VERIFIED-CONDITIONAL" ] ;
+    dcterms:source <urn:cscb:positive-control-source> ;
+    dcterms:issued "2026-11-30"^^xsd:date .
+
+cscb:tco-control-inc:line:beta a prov:Entity, cscb:TcoLineItem ;
+    dcterms:title "Control spend line beta" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "amount_low_cents" ; schema:value "12000000"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "amount_high_cents" ; schema:value "13000000"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "line_class" ; schema:value "spend" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "source_status" ; schema:value "VERIFIED-CONDITIONAL" ] ;
+    dcterms:source <urn:cscb:positive-control-source> ;
+    dcterms:issued "2026-11-30"^^xsd:date .
+
+cscb:tco-control-aleph a prov:Entity, cscb:TcoLedger ;
+    dcterms:title "Control aleph ledger" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "ledger_role" ; schema:value "aleph" ] ;
+    schema:hasPart cscb:tco-control-aleph:line:gamma .
+
+cscb:tco-control-aleph:line:gamma a prov:Entity, cscb:TcoLineItem ;
+    dcterms:title "Control aleph cost line gamma" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "amount_low_cents" ; schema:value "1234567"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "amount_high_cents" ; schema:value "2234567"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "line_class" ; schema:value "cost" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "source_status" ; schema:value "VERIFIED-CONDITIONAL" ] ;
+    dcterms:source <urn:cscb:positive-control-source> ;
+    dcterms:issued "2026-11-30"^^xsd:date .
+
+cscb:tco-control-claim a prov:Entity, cscb:TcoClaim ;
+    dcterms:title "Control arbitrage claim" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "floor_multiple" ; schema:value "10"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "as_of_max_age_days" ; schema:value "400"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "pack_version_date" ; schema:value "2026-11-30" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "bin_suffix" ; schema:value "csct_bi" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "arbitrage_formula" ; schema:value "sum(incumbent amount_low_cents) / sum(aleph amount_high_cents)" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "standing" ; schema:value "VERIFIED-CONDITIONAL" ] ;
+    dcterms:source <urn:cscb:positive-control-source> ;
+    dcterms:issued "2026-11-30"^^xsd:date .
+
+cscb:tco-control-unsupported:line:delta a prov:Entity, cscb:TcoLineItem ;
+    dcterms:title "Control UNSUPPORTED row (typed absence: no amounts, no source)" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "line_class" ; schema:value "annotation" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "source_status" ; schema:value "UNSUPPORTED" ] ;
+    dcterms:description "Names the exact document still needed (operator decision list)." .
+
+# =============================================================================
+# CS6 REPAIR (pack 26.9.0-control, ALEPH-OMNIBUS-27.1, 2026-11-30) — INSERT-ONLY:
+# every triple above is preserved verbatim; only new sentences are appended.
+# Purpose: make BOTH remaining negative mutants bite on the positive-control
+# corpus (coordinator sv_matrix.log 05:20:49Z: --mutate=zero-surcharge and
+# --mutate=floor-bump both exited 0 with a receipt).
+#   (1) a surcharge-class incumbent line, so --mutate=zero-surcharge zeroes a
+#       line that actually exists (classes were spend/spend/cost only); and
+#   (2) a second aleph cost line, so that zeroing the surcharge line drops the
+#       incumbent LOW sum below floor x aleph HIGH:
+#         alpha+beta low sum            = 135,456,789 cents
+#         aleph high sum (gamma+epsilon) = 2,234,567 + 12,000,000 = 14,234,567
+#         zero-surcharge: 135,456,789 < 10 x 14,234,567 = 142,345,670 -> 0xE506
+#       while the PLAIN run still clears the floor:
+#         plain incumbent low sum = 135,456,789 + 7,000,000 = 142,456,789
+#         142,456,789 >= 142,345,670 -> exit 0 (ratio 10.0078x >= floor 10).
+#   floor-bump bites through the repaired mutant arm (floor raised to the
+#   achieved conservative ratio's integer part + 1), not through data.
+# Values stay synthetic controls sourced to the pack's own control witness.
+# =============================================================================
+cscb:tco-control-inc schema:hasPart cscb:tco-control-inc:line:surcharge-2pp .
+
+cscb:tco-control-inc:line:surcharge-2pp a prov:Entity, cscb:TcoLineItem ;
+    dcterms:title "Control incumbent surcharge line (+2pp analogue)" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "amount_low_cents" ; schema:value "7000000"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "amount_high_cents" ; schema:value "8000000"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "line_class" ; schema:value "surcharge" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "source_status" ; schema:value "VERIFIED-CONDITIONAL" ] ;
+    dcterms:source <urn:cscb:positive-control-source> ;
+    dcterms:issued "2026-11-30"^^xsd:date .
+
+cscb:tco-control-aleph schema:hasPart cscb:tco-control-aleph:line:epsilon .
+
+cscb:tco-control-aleph:line:epsilon a prov:Entity, cscb:TcoLineItem ;
+    dcterms:title "Control aleph cost line epsilon" ;
+    schema:additionalProperty
+        [ a schema:PropertyValue ; schema:propertyID "amount_low_cents" ; schema:value "11500000"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "amount_high_cents" ; schema:value "12000000"^^xsd:unsignedLong ] ,
+        [ a schema:PropertyValue ; schema:propertyID "line_class" ; schema:value "cost" ] ,
+        [ a schema:PropertyValue ; schema:propertyID "source_status" ; schema:value "VERIFIED-CONDITIONAL" ] ;
+    dcterms:source <urn:cscb:positive-control-source> ;
+    dcterms:issued "2026-11-30"^^xsd:date .
+
+# Insert-only extension of the cscb:lineClass closed-set comment (a second
+# rdfs:comment triple; the original comment triple is untouched). "surcharge"
+# names incumbent surcharge/premium lines (the +2pp extended-maintenance
+# analogue, plan section 5) — the scope of --mutate=zero-surcharge. Real fmam
+# ledgers carry spend/cost/annotation/measurement today (census 2026-11-30);
+# when the SAP +2pp row is sourced it should be tagged line_class "surcharge"
+# to enter this mutant's scope (CS6 seam).
+cscb:lineClass rdfs:comment """Extension (CS6): the closed set also admits
+    "surcharge" for incumbent surcharge/premium money lines (the +2pp
+    extended-maintenance analogue). Surcharge lines carry both bounds, enter
+    the arbitrage assert path on the incumbent side, and are the scope of the
+    --mutate=zero-surcharge mutant.""" .

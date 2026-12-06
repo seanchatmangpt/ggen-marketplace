@@ -1,0 +1,29 @@
+# MESSAGE: %StudyVar thresholds are exactly 10 (target) and 30 (conditional), cv_trimmed max is 1.0 (strict less-than, pack-defined), poolingAlpha is 0.25 and studySigma is 6 (kernel defaults), ndcMin is 5 (pack-defined). A relaxed or missing threshold is a refusal.
+# Anti-vacuity: the COUNT sub-select always yields a row, so an empty Study family fires STUDY_COUNT_NOT_1.
+PREFIX grr: <https://fmam.dev/ns/gage-rr#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a grr:Study } }
+    FILTER(?n != 1)
+    BIND("STUDY_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s a grr:Study .
+    FILTER NOT EXISTS {
+      ?s grr:studyVarTargetPct ?a ; grr:studyVarConditionalPct ?b ; grr:cvTrimmedMax ?c .
+      FILTER(?a = 10 && ?b = 30 && ?c = 1.0)
+    }
+    BIND("THRESHOLD_MISSING_OR_RELAXED" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a grr:Study .
+    FILTER NOT EXISTS {
+      ?s grr:poolingAlpha ?pa ; grr:studySigma ?sg ; grr:ndcMin ?nd .
+      FILTER(?pa = 0.25 && ?sg = 6 && ?nd = 5)
+    }
+    BIND("GRR_PARAMETER_MISSING_OR_CHANGED" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

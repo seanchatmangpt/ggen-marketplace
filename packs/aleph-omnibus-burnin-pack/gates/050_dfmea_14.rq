@@ -1,0 +1,29 @@
+# MESSAGE: exactly 14 DFMEA rows (DF-01..DF-14); severity, occurrence, detection each one
+# integer in 1..10. The COUNT sub-select always yields a row, so an empty DFMEA family fires
+# DFMEA_COUNT_NOT_14 (anti-vacuity branch).
+PREFIX bio: <https://fmam.dev/ns/aleph-omnibus-burnin#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r a bio:DFMEARow } }
+    FILTER(?n != 14)
+    BIND("DFMEA_COUNT_NOT_14" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r a bio:DFMEARow .
+    VALUES ?p { bio:severity bio:occurrence bio:detection }
+    FILTER NOT EXISTS {
+      ?r ?p ?v .
+      FILTER(datatype(?v) = xsd:integer && ?v >= 1 && ?v <= 10)
+    }
+    BIND("DFMEA_RATING_MISSING_OR_OUT_OF_1_10" AS ?violation)
+    BIND(CONCAT(STR(?r), " ", STR(?p)) AS ?detail)
+  } UNION {
+    ?r a bio:DFMEARow .
+    FILTER NOT EXISTS { ?r bio:code ?c }
+    BIND("DFMEA_ROW_WITHOUT_CODE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,51 @@
+---
+to: "scripts/gates/gage_rr_design.json"
+force: true
+sparql:
+  study: |
+    PREFIX grr: <https://fmam.dev/ns/gage-rr#>
+    SELECT ?hostCount ?partCount ?repCount ?trialCount ?target ?conditional ?cv ?kappa ?alpha ?sigma ?ndcMin
+    WHERE {
+      ?s a grr:Study ;
+         grr:hostCount ?hostCount ; grr:partCount ?partCount ;
+         grr:repCount ?repCount ; grr:trialCount ?trialCount ;
+         grr:studyVarTargetPct ?target ; grr:studyVarConditionalPct ?conditional ;
+         grr:cvTrimmedMax ?cv ; grr:fleissKappaRequired ?kappa ;
+         grr:poolingAlpha ?alpha ; grr:studySigma ?sigma ; grr:ndcMin ?ndcMin .
+    }
+  hosts: |
+    PREFIX grr: <https://fmam.dev/ns/gage-rr#>
+    SELECT ?order ?name
+    WHERE {
+      ?h a grr:Operator ; grr:hostOrder ?order ; grr:hostName ?name .
+    }
+    ORDER BY ASC(?order)
+  attrs: |
+    PREFIX grr: <https://fmam.dev/ns/gage-rr#>
+    SELECT ?name
+    WHERE {
+      ?a a grr:AttributeMeasurand ; grr:attributeName ?name .
+    }
+    ORDER BY ASC(?name)
+---
+{% for s in study %}{
+  "schema": "dflss-msa-gage-pack/design/1",
+  "standing": "UNVERIFIED",
+  "hosts": [{% for h in hosts %}"{{ h.name }}"{% if not loop.last %}, {% endif %}{% endfor %}],
+  "host_count": {{ s.hostCount }},
+  "parts": {{ s.partCount }},
+  "repetitions": {{ s.repCount }},
+  "trials": {{ s.trialCount }},
+  "thresholds": {
+    "study_var_pct_target_max": {{ s.target }},
+    "study_var_pct_conditional_max": {{ s.conditional }},
+    "cv_trimmed_lt": {{ s.cv }},
+    "fleiss_kappa_eq": {{ s.kappa }},
+    "pooling_alpha": {{ s.alpha }},
+    "study_sigma": {{ s.sigma }},
+    "ndc_min": {{ s.ndcMin }}
+  },
+  "attribute_measurands": [{% for a in attrs %}"{{ a.name }}"{% if not loop.last %}, {% endif %}{% endfor %}],
+  "attribute_variance_required": 0
+}
+{% endfor %}

@@ -1,0 +1,65 @@
+# MESSAGE: every Comparison pairs two distinct ProjectionRuns under two distinct GeneratorIdentity
+# (distinct IRI and distinct generatorDigest) over identical ontologyDigest and packDigest, carries a
+# verdict, and the verdict agrees with the outputDigest values (equal iff digests equal). A recorded
+# "diverge" with differing outputs is lawful here (the orchestrator exits 1 on it); a verdict that
+# contradicts the digests is a refusal. Any row is a refusal. Policy-only graphs (no Comparison) yield
+# no rows; non-vacuity is carried by the fail witness.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX sdc: <https://fmam.dev/ns/selfhost-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?c a sdc:Comparison .
+    VALUES ?p { sdc:leftRun sdc:rightRun sdc:verdict }
+    FILTER NOT EXISTS { ?c ?p ?x }
+    BIND("COMPARISON_MISSING_FIELD" AS ?violation)
+    BIND(CONCAT(STR(?c), " ", STR(?p)) AS ?detail)
+  } UNION {
+    ?c a sdc:Comparison .
+    VALUES ?p { sdc:leftRun sdc:rightRun }
+    ?c ?p ?r .
+    FILTER NOT EXISTS { ?r a sdc:ProjectionRun }
+    BIND("COMPARISON_RUN_UNDECLARED" AS ?violation)
+    BIND(CONCAT(STR(?c), " ", STR(?r)) AS ?detail)
+  } UNION {
+    ?c a sdc:Comparison ; sdc:leftRun ?l ; sdc:rightRun ?r .
+    FILTER(?l = ?r)
+    BIND("COMPARISON_SAME_RUN" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sdc:Comparison ; sdc:leftRun ?l ; sdc:rightRun ?r .
+    ?l sdc:usesGenerator ?gl . ?r sdc:usesGenerator ?gr .
+    FILTER(?gl = ?gr)
+    BIND("COMPARISON_SAME_GENERATOR_IDENTITY" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sdc:Comparison ; sdc:leftRun ?l ; sdc:rightRun ?r .
+    ?l sdc:usesGenerator ?gl . ?r sdc:usesGenerator ?gr .
+    ?gl sdc:generatorDigest ?dl . ?gr sdc:generatorDigest ?dr .
+    FILTER(?gl != ?gr && STR(?dl) = STR(?dr))
+    BIND("COMPARISON_SAME_GENERATOR_DIGEST" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sdc:Comparison ; sdc:leftRun ?l ; sdc:rightRun ?r .
+    ?l sdc:ontologyDigest ?odl . ?r sdc:ontologyDigest ?odr .
+    FILTER(STR(?odl) != STR(?odr))
+    BIND("COMPARISON_ONTOLOGY_DIGEST_MISMATCH" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sdc:Comparison ; sdc:leftRun ?l ; sdc:rightRun ?r .
+    ?l sdc:packDigest ?pl . ?r sdc:packDigest ?pr .
+    FILTER(STR(?pl) != STR(?pr))
+    BIND("COMPARISON_PACK_DIGEST_MISMATCH" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sdc:Comparison ; sdc:leftRun ?l ; sdc:rightRun ?r ; sdc:verdict ?v .
+    ?l sdc:outputDigest ?xl . ?r sdc:outputDigest ?xr .
+    FILTER(
+      (STR(?xl) = STR(?xr) && STR(?v) != "equal") ||
+      (STR(?xl) != STR(?xr) && STR(?v) != "diverge")
+    )
+    BIND("COMPARISON_VERDICT_CONTRADICTS_DIGESTS" AS ?violation)
+    BIND(CONCAT(STR(?c), " ", STR(?v)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

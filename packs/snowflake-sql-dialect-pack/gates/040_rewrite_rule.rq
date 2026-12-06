@@ -1,0 +1,34 @@
+# MESSAGE: a REWRITE construct must reference a defined sqd:RewriteRule that carries ruleId,
+# fromForm and toForm. Any row is a refusal.
+PREFIX sqd: <https://fmam.dev/ns/snowflake-sql-dialect#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s .
+    FILTER(STR(?s) = "REWRITE")
+    FILTER NOT EXISTS { ?c sqd:rewriteRule ?r }
+    BIND("REWRITE_WITHOUT_RULE" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c sqd:rewriteRule ?r .
+    FILTER NOT EXISTS { ?r a sqd:RewriteRule }
+    BIND("UNDEFINED_REWRITE_RULE" AS ?violation)
+    BIND(CONCAT(STR(?c), " -> ", STR(?r)) AS ?detail)
+  } UNION {
+    ?r a sqd:RewriteRule .
+    FILTER NOT EXISTS { ?r sqd:ruleId ?i }
+    BIND("RULE_WITHOUT_ID" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sqd:RewriteRule .
+    FILTER NOT EXISTS { ?r sqd:fromForm ?f }
+    BIND("RULE_WITHOUT_FROM" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sqd:RewriteRule .
+    FILTER NOT EXISTS { ?r sqd:toForm ?t }
+    BIND("RULE_WITHOUT_TO" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

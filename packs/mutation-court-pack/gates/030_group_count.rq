@@ -1,0 +1,24 @@
+# MESSAGE: the number of mut:Group nodes equals the Court's declared expectedGroups (16), and the family is non-empty. Any row is a refusal.
+# Anti-vacuity: COUNT sub-selects always yield a row, so an empty Group family fires.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?g) AS ?n) WHERE { ?g a mut:Group } }
+    ?c a mut:Court ; mut:expectedGroups ?e .
+    FILTER(?n != ?e)
+    BIND("GROUP_COUNT_MISMATCH" AS ?violation)
+    BIND(CONCAT(STR(?n), "!=", STR(?e)) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?g) AS ?n) WHERE { ?g a mut:Group } }
+    FILTER(?n = 0)
+    BIND("NO_GROUPS" AS ?violation)
+    BIND("0" AS ?detail)
+  } UNION {
+    ?g a mut:Group .
+    FILTER NOT EXISTS { ?g mut:groupName ?nm ; mut:groupOrder ?o }
+    BIND("GROUP_FIELD_MISSING" AS ?violation)
+    BIND(STR(?g) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

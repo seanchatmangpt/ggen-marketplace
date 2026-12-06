@@ -1,0 +1,30 @@
+# MESSAGE: no subject, predicate or object IRI may sit in a private namespace (urn:private:,
+# http(s)://private.*, https://fmam.dev/ns/private*). Witness-only gate: it judges the graph it
+# is handed. Empty Cartridge family fires CARTRIDGE_COUNT_ZERO (anti-vacuity branch).
+# Any row is a refusal.
+PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a hrc:Cartridge } }
+    FILTER(?n = 0)
+    BIND("CARTRIDGE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s ?p ?o .
+    FILTER(isIRI(?s) && REGEX(STR(?s), "^(urn:private:|https?://private[.]|https://fmam[.]dev/ns/private)"))
+    BIND("PRIVATE_NAMESPACE_SUBJECT" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s ?p ?o .
+    FILTER(isIRI(?p) && REGEX(STR(?p), "^(urn:private:|https?://private[.]|https://fmam[.]dev/ns/private)"))
+    BIND("PRIVATE_NAMESPACE_PREDICATE" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?s ?p ?o .
+    FILTER(isIRI(?o) && REGEX(STR(?o), "^(urn:private:|https?://private[.]|https://fmam[.]dev/ns/private)"))
+    BIND("PRIVATE_NAMESPACE_OBJECT" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

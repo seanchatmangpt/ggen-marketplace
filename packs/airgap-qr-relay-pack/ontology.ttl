@@ -1,0 +1,111 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix aqr: <https://fmam.dev/ns/airgap-qr-relay#> .
+
+# Source of truth for air-gapped QR relay of sealed frames.
+# Frame sizes: AOD_MIN_LEN = 416 (64 B header + 352 B CTRT trailer) in
+# /Users/sac/fmam/crates/fmam-abi/src/aod_codec.rs; the 352 B CTRT trailer is asserted in
+# fmam-abi/src/quarantine.rs; the 736 B PCCF block is named by FLAG_HAS_PCCF_736 (aod_codec.rs:35,
+# lib.rs:26). The numeric 736 B PCCf length constant is PCCF_LEN in
+# /Users/sac/fmam/crates/fmam-verify/src/lib.rs:28 (`pub const PCCF_LEN: usize = 736;`).
+# QR binary-mode maximum 2953 B = ISO/IEC 18004 version 40, error-correction level L.
+# Fountain parameters are recorded as data; no fountain encoder is projected.
+
+# ---------------------------------------------------------------- classes
+aqr:Relay a rdfs:Class ; rdfs:label "Relay" ;
+    rdfs:comment "Global relay constants. Exactly one instance." .
+aqr:Frame a rdfs:Class ; rdfs:label "Frame" ;
+    rdfs:comment "A sealed frame kind with a fixed byte size, or a known-answer test vector frame." .
+aqr:ChunkProfile a rdfs:Class ; rdfs:label "ChunkProfile" ;
+    rdfs:comment "QR capacity, chunk header size, payload per chunk and fountain overhead." .
+aqr:FramePlan a rdfs:Class ; rdfs:label "FramePlan" ;
+    rdfs:comment "Chunk count of one Frame under one ChunkProfile." .
+aqr:Transfer a rdfs:Class ; rdfs:label "Transfer" ;
+    rdfs:comment "A recorded transfer of one Frame: chunk count, per-chunk sha256, total digest." .
+aqr:Chunk a rdfs:Class ; rdfs:label "Chunk" ;
+    rdfs:comment "One chunk record of a Transfer." .
+
+# ---------------------------------------------------------------- properties
+aqr:qrBinaryMaxBytes a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "QR binary-mode maximum payload bytes." .
+aqr:chunkHeaderBytes a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Wire chunk header bytes: transferId u32, index u16, count u16, totalLen u32, big-endian." .
+aqr:frameName a rdf:Property ; rdfs:comment "Frame kind name." .
+aqr:byteSize a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Frame size in bytes." .
+aqr:testAscii a rdf:Property ; rdfs:comment "ASCII content of a known-answer test vector frame." .
+aqr:profileName a rdf:Property .
+aqr:qrCapacity a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Bytes one QR symbol carries under this profile." .
+aqr:headerBytes a rdf:Property ; rdfs:range xsd:integer .
+aqr:payloadPerChunk a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "qrCapacity minus headerBytes." .
+aqr:fountainOverheadPct a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Repair chunks as a percentage of source chunks." .
+aqr:fountainDegreeModel a rdf:Property .
+aqr:planFrame a rdf:Property .
+aqr:planProfile a rdf:Property .
+aqr:planChunkCount a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Must equal ceil(byteSize / payloadPerChunk)." .
+aqr:planRepairChunks a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Must equal ceil(planChunkCount * fountainOverheadPct / 100)." .
+aqr:transferOf a rdf:Property .
+aqr:usesProfile a rdf:Property .
+aqr:chunkCount a rdf:Property ; rdfs:range xsd:integer .
+aqr:totalSha256 a rdf:Property ; rdfs:comment "Lowercase hex sha256 of the whole frame." .
+aqr:hasChunk a rdf:Property .
+aqr:chunkIndex a rdf:Property ; rdfs:range xsd:integer .
+aqr:chunkLen a rdf:Property ; rdfs:range xsd:integer .
+aqr:chunkSha256 a rdf:Property .
+
+# ---------------------------------------------------------------- relay
+aqr:Relay1 a aqr:Relay ;
+    aqr:qrBinaryMaxBytes 2953 ;
+    aqr:chunkHeaderBytes 12 .
+
+# ---------------------------------------------------------------- frames
+aqr:FrameAod a aqr:Frame ; aqr:frameName "aod" ; aqr:byteSize 416 ;
+    rdfs:comment "AoD frame minimum length: 64 B header + 352 B CTRT trailer." .
+aqr:FrameCtrtShadow a aqr:Frame ; aqr:frameName "CtrtShadow" ; aqr:byteSize 352 ;
+    rdfs:comment "CTRT shadow trailer: 144 B QuarantineReceipt + 208 B signature slot." .
+aqr:FramePccf a aqr:Frame ; aqr:frameName "PCCf" ; aqr:byteSize 736 ;
+    rdfs:comment "PCCF witness block." .
+aqr:FrameVecAbc a aqr:Frame ; aqr:frameName "vec_abc" ; aqr:byteSize 3 ; aqr:testAscii "abc" ;
+    rdfs:comment "FIPS 180-4 known-answer vector." .
+aqr:FrameVecMsg56 a aqr:Frame ; aqr:frameName "vec_msg56" ; aqr:byteSize 56 ;
+    aqr:testAscii "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" ;
+    rdfs:comment "FIPS 180-4 known-answer vector (56 bytes)." .
+
+# ---------------------------------------------------------------- profiles
+aqr:ProfileMax a aqr:ChunkProfile ; aqr:profileName "max" ;
+    aqr:qrCapacity 2953 ; aqr:headerBytes 12 ; aqr:payloadPerChunk 2941 ;
+    aqr:fountainOverheadPct 25 ; aqr:fountainDegreeModel "robust-soliton" .
+aqr:ProfileRobust a aqr:ChunkProfile ; aqr:profileName "robust" ;
+    aqr:qrCapacity 400 ; aqr:headerBytes 12 ; aqr:payloadPerChunk 388 ;
+    aqr:fountainOverheadPct 25 ; aqr:fountainDegreeModel "robust-soliton" .
+
+# ---------------------------------------------------------------- frame plans
+aqr:PlanAodMax a aqr:FramePlan ; aqr:planFrame aqr:FrameAod ; aqr:planProfile aqr:ProfileMax ;
+    aqr:planChunkCount 1 ; aqr:planRepairChunks 1 .
+aqr:PlanCtrtMax a aqr:FramePlan ; aqr:planFrame aqr:FrameCtrtShadow ; aqr:planProfile aqr:ProfileMax ;
+    aqr:planChunkCount 1 ; aqr:planRepairChunks 1 .
+aqr:PlanPccfMax a aqr:FramePlan ; aqr:planFrame aqr:FramePccf ; aqr:planProfile aqr:ProfileMax ;
+    aqr:planChunkCount 1 ; aqr:planRepairChunks 1 .
+aqr:PlanAodRobust a aqr:FramePlan ; aqr:planFrame aqr:FrameAod ; aqr:planProfile aqr:ProfileRobust ;
+    aqr:planChunkCount 2 ; aqr:planRepairChunks 1 .
+aqr:PlanCtrtRobust a aqr:FramePlan ; aqr:planFrame aqr:FrameCtrtShadow ; aqr:planProfile aqr:ProfileRobust ;
+    aqr:planChunkCount 1 ; aqr:planRepairChunks 1 .
+aqr:PlanPccfRobust a aqr:FramePlan ; aqr:planFrame aqr:FramePccf ; aqr:planProfile aqr:ProfileRobust ;
+    aqr:planChunkCount 2 ; aqr:planRepairChunks 1 .
+aqr:PlanAbcMax a aqr:FramePlan ; aqr:planFrame aqr:FrameVecAbc ; aqr:planProfile aqr:ProfileMax ;
+    aqr:planChunkCount 1 ; aqr:planRepairChunks 1 .
+aqr:PlanMsg56Max a aqr:FramePlan ; aqr:planFrame aqr:FrameVecMsg56 ; aqr:planProfile aqr:ProfileMax ;
+    aqr:planChunkCount 1 ; aqr:planRepairChunks 1 .
+
+# ---------------------------------------------------------------- transfers (known-answer)
+aqr:TransferAbc a aqr:Transfer ; aqr:transferOf aqr:FrameVecAbc ; aqr:usesProfile aqr:ProfileMax ;
+    aqr:chunkCount 1 ;
+    aqr:totalSha256 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ;
+    aqr:hasChunk aqr:TransferAbcC0 .
+aqr:TransferAbcC0 a aqr:Chunk ; aqr:chunkIndex 0 ; aqr:chunkLen 3 ;
+    aqr:chunkSha256 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" .
+
+aqr:TransferMsg56 a aqr:Transfer ; aqr:transferOf aqr:FrameVecMsg56 ; aqr:usesProfile aqr:ProfileMax ;
+    aqr:chunkCount 1 ;
+    aqr:totalSha256 "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" ;
+    aqr:hasChunk aqr:TransferMsg56C0 .
+aqr:TransferMsg56C0 a aqr:Chunk ; aqr:chunkIndex 0 ; aqr:chunkLen 56 ;
+    aqr:chunkSha256 "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" .

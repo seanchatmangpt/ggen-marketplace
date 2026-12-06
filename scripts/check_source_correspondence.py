@@ -63,6 +63,7 @@ def audit(contract: Path, marketplace: Path, source: Path):
         ignored={tuple(x) for x in c.get('audit',{}).get('ignored_commands',[])}
         modeled-=ignored
     else: raise AuditError(f'unsupported audit.kind: {kind}')
+    if not actual: raise AuditError(f'SUBJECT_MISSING kind={kind} source={source}')
     missing=sorted(actual-modeled); orphan=sorted(modeled-actual)
     receipt={'contract':contract.as_posix(),'source_sha':observed,'kind':kind,'actual_count':len(actual),'modeled_count':len(modeled),'missing':missing,'orphan':orphan,'status':'ALIVE' if not missing and not orphan else 'REFUSED_SOURCE_DRIFT'}
     print(json.dumps(receipt,sort_keys=True))

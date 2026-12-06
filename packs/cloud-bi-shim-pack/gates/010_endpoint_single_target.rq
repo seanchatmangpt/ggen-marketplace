@@ -1,0 +1,29 @@
+# MESSAGE: every Endpoint maps to exactly one ShimTarget. The COUNT sub-select always yields a
+# row, so an empty Endpoint family fires ENDPOINT_COUNT_ZERO (anti-vacuity branch).
+# Any row is a refusal.
+PREFIX cbs: <https://fmam.dev/ns/cloud-bi-shim#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?e) AS ?n) WHERE { ?e a cbs:Endpoint } }
+    FILTER(?n = 0)
+    BIND("ENDPOINT_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint .
+    FILTER NOT EXISTS { ?e cbs:shimTarget ?t }
+    BIND("ENDPOINT_WITHOUT_SHIM_TARGET" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint ; cbs:shimTarget ?t1 , ?t2 .
+    FILTER(STR(?t1) < STR(?t2))
+    BIND("ENDPOINT_WITH_MULTIPLE_SHIM_TARGETS" AS ?violation)
+    BIND(CONCAT(STR(?e), " -> ", STR(?t1), " , ", STR(?t2)) AS ?detail)
+  } UNION {
+    ?e a cbs:Endpoint ; cbs:shimTarget ?t .
+    FILTER NOT EXISTS { ?t a cbs:ShimTarget }
+    BIND("SHIM_TARGET_UNDEFINED" AS ?violation)
+    BIND(CONCAT(STR(?e), " -> ", STR(?t)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

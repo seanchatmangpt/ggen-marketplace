@@ -65,4 +65,48 @@ gates = [
   # R15 (AR6 P1 closure): rogue/orphan stage gate — refuses any typed
   # ArcStage never bound to a BenchmarkArc via cscb:hasStage.
   "gates/050_orphan_stage.rq",
+  # 26.9.0 (lane CS2): TCO fact gates — 060 refuses any TCO line carrying
+  # cents without a resolvable dcterms:source + as-of, any non-unsignedLong
+  # money literal, and any UNSUPPORTED row that still carries amounts;
+  # 070 refuses an evaluable arbitrage claim whose conservative floor is
+  # not met (the binary re-proves it in exact u64/u128 integer cents).
+  "gates/060_tco_sourced_cents.rq",
+  "gates/070_tco_floor_arbitrage.rq",
 ]
+
+# TCO self-verification (26.9.0, lane CS2): renders the self-refusing
+# u64-cents harness family from the positive-control corpus above into
+# selfverify/ (pack-local; consumers bind the same queries/templates from
+# their own manifest — cgap crates/csct/ggen.toml). Outputs live under a
+# domain-meaningful directory, never a "generated" folder.
+[[generation.rules]]
+name = "tco-bi-self-verify-bin"
+query = { file = "queries/tco_lines_bi.rq" }
+template = { file = "templates/rust/csct_tco_main.rs.tmpl" }
+output_file = "selfverify/csct_bi_tco.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "tco-bi-self-verify-facts"
+query = { file = "queries/tco_lines_bi.rq" }
+template = { file = "templates/rust/csct_tco_facts.rs.tmpl" }
+output_file = "selfverify/csct_bi_tco_facts.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "tco-bi-self-verify-unsupported"
+query = { file = "queries/tco_unsupported_bi.rq" }
+template = { file = "templates/rust/csct_tco_unsupported.rs.tmpl" }
+output_file = "selfverify/csct_bi_tco_unsupported.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "tco-bi-self-verify-ledger-manifest"
+query = { file = "queries/tco_ledgers.rq" }
+template = { file = "templates/rust/csct_tco_ledger_manifest.rs.tmpl" }
+output_file = "selfverify/csct_bi_tco_ledgers.rs"
+skip_empty = false
+mode = "Overwrite"

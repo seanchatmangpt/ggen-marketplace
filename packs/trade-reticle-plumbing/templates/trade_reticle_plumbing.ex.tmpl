@@ -59,8 +59,7 @@ defmodule TradeReticle.Plumbing do
       {:ok, table} ->
         missing =
           Enum.reject(table.required_telemetry, fn field ->
-            key = String.to_atom(field)
-            Map.has_key?(telemetry, field) or Map.has_key?(telemetry, key)
+            Map.has_key?(telemetry, field) or has_atom_key?(telemetry, field)
           end)
 
         case missing do
@@ -86,6 +85,14 @@ defmodule TradeReticle.Plumbing do
     do: Map.get(claim, :claim_type) || Map.get(claim, "claim_type")
 
   defp claim_name(claim), do: to_string(claim)
+
+  # Atom-keyed telemetry: only an already-existing atom can be a key in the
+  # map, so to_existing_atom never mints atoms from caller input.
+  defp has_atom_key?(telemetry, field) do
+    Map.has_key?(telemetry, String.to_existing_atom(field))
+  rescue
+    ArgumentError -> false
+  end
 
   defp missing_for(claim) do
     case Map.fetch(claim_tables(), claim_name(claim)) do

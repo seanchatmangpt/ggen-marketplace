@@ -1,0 +1,29 @@
+# MESSAGE: exactly 4 clouds (aws, azure, gcp, oci), distinct codes, each with an env command.
+# Both COUNT sub-selects always yield a row: an empty cloud family fires
+# CLOUD_COUNT_NOT_4 and CLOUD_CODES_NOT_4_DISTINCT (anti-vacuity branches).
+PREFIX bio: <https://fmam.dev/ns/aleph-omnibus-burnin#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?x) AS ?n) WHERE { ?x a bio:Cloud } }
+    FILTER(?n != 4)
+    BIND("CLOUD_COUNT_NOT_4" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?c) AS ?nc) WHERE { ?x a bio:Cloud ; bio:code ?c } }
+    FILTER(?nc != 4)
+    BIND("CLOUD_CODES_NOT_4_DISTINCT" AS ?violation)
+    BIND(STR(?nc) AS ?detail)
+  } UNION {
+    ?x a bio:Cloud .
+    FILTER NOT EXISTS { ?x bio:code ?c2 }
+    BIND("CLOUD_WITHOUT_CODE" AS ?violation)
+    BIND(STR(?x) AS ?detail)
+  } UNION {
+    ?x a bio:Cloud .
+    FILTER NOT EXISTS { ?x bio:envCmd ?e . FILTER(STRLEN(STR(?e)) > 0) }
+    BIND("CLOUD_WITHOUT_ENVCMD" AS ?violation)
+    BIND(STR(?x) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

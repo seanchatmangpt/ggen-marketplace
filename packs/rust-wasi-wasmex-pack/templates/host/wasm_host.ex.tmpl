@@ -29,6 +29,7 @@ defmodule {{ host.root_module }} do
   @call_export "{{ prefix }}_call"
   @memory_export "memory"
   @max_request_bytes {{ max_request_bytes }}
+  @max_artifact_bytes 134_217_728
   @default_timeout_ms {{ host.execution_timeout_ms }}
 
   @type instance :: %{
@@ -95,9 +96,23 @@ defmodule {{ host.root_module }} do
 
   # -- Private Helpers --
 
+  # Stats the file BEFORE reading so an oversized path is never loaded.
+  defp read_capped(path, max) do
+    case File.stat(path) do
+      {:ok, %{type: :regular, size: size}} when size <= max -> File.read(path)
+      {:ok, %{type: :regular, size: size}} -> {:error, {:too_large, size, max}}
+      {:ok, _} -> {:error, :not_regular}
+      {:error, _} = error -> error
+    end
+  end
+
   defp read_bytes(path) do
-    case File.read(path) do
+    max = Application.get_env(:{{ host.otp_app }}, :max_artifact_bytes, @max_artifact_bytes)
+
+    case read_capped(path, max) do
       {:ok, bytes} -> {:ok, bytes}
+      {:error, {:too_large, size, max}} ->
+        {:error, Refusal.new(:resource_limit, "artifact exceeds max_artifact_bytes", %{path: path, size: size, max: max})}
       {:error, reason} -> {:error, Refusal.new(:file_unreadable, "cannot read artifact", %{path: path, reason: reason})}
     end
   end

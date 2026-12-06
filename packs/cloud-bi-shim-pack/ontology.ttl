@@ -1,0 +1,110 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix cbs: <https://fmam.dev/ns/cloud-bi-shim#> .
+
+# Source of truth for the wire-compatible shim surface table.
+# Azure Blob rows mirror the routes served by /Users/sac/arcus/internal/sim4cloud/azure.go
+# (ServeHTTP: account list, container create/get/head/list, blob put/get/head/delete).
+# Snowflake, Power BI and Entra/Okta rows are spec-level (no in-tree emulator route yet);
+# cbs:routeSource says which.
+# SQL shim target: fmam op 0x0201 DataDuckdbQuery (docs/ARCHITECTURE.md op table).
+# Egress flag: Regulation (EU) 2023/2854 Chapter VI (switching, charges); an endpoint is
+# egress-fee exposed when it returns customer data out of the provider boundary.
+# cbs:ShimTarget cbs:targetKind local_token_mint is an authored extension (no fmam op assigned).
+
+# ---------------------------------------------------------------- classes
+cbs:Endpoint a rdfs:Class ; rdfs:label "Endpoint" ;
+    rdfs:comment "One wire-compatible HTTP route: method, path template, auth scheme." .
+cbs:ShimTarget a rdfs:Class ; rdfs:label "ShimTarget" ;
+    rdfs:comment "Local implementation an Endpoint dispatches to." .
+
+# ---------------------------------------------------------------- properties
+cbs:endpointId a rdf:Property ; rdfs:comment "Unique kebab-case endpoint id." .
+cbs:service a rdf:Property ; rdfs:comment "snowflake | azure-blob | powerbi | entra | okta." .
+cbs:method a rdf:Property ; rdfs:comment "HTTP method." .
+cbs:pathTemplate a rdf:Property ; rdfs:comment "Path template; query selectors appended after a question mark." .
+cbs:authScheme a rdf:Property ; rdfs:comment "Auth scheme text; none_public is an explicit declaration." .
+cbs:shimTarget a rdf:Property ; rdfs:comment "The single ShimTarget an Endpoint dispatches to." .
+cbs:egressFeeExposed a rdf:Property ; rdfs:range xsd:boolean ; rdfs:comment "EU Data Act egress-fee exposure flag." .
+cbs:routeSource a rdf:Property ; rdfs:comment "emulator:<file> or spec-only." .
+cbs:targetId a rdf:Property .
+cbs:targetKind a rdf:Property ; rdfs:comment "fmam_sql | smalt_raid | local_token_mint." .
+cbs:opHex a rdf:Property ; rdfs:comment "fmam op id as 0x02XX text (fmam_sql targets only)." .
+cbs:description a rdf:Property .
+
+# ---------------------------------------------------------------- shim targets
+cbs:T_SQL a cbs:ShimTarget ; cbs:targetId "fmam-sql" ; cbs:targetKind "fmam_sql" ;
+    cbs:opHex "0x0201" ;
+    cbs:description "fmam DataDuckdbQuery: read-only AST-gated SQL engine (COPY/ATTACH/INSTALL/read_csv blocked)." .
+cbs:T_RAID a cbs:ShimTarget ; cbs:targetId "smalt-raid" ; cbs:targetKind "smalt_raid" ;
+    cbs:description "smalt RAID object backend for container and blob operations." .
+cbs:T_TOKEN a cbs:ShimTarget ; cbs:targetId "local-token-mint" ; cbs:targetKind "local_token_mint" ;
+    cbs:description "Local token issuer and JWKS publisher; no outbound identity-provider call." .
+
+# ---------------------------------------------------------------- snowflake (SQL API v2)
+cbs:E_sf_submit a cbs:Endpoint ; cbs:endpointId "snowflake-submit-statement" ; cbs:service "snowflake" ;
+    cbs:method "POST" ; cbs:pathTemplate "/api/v2/statements" ; cbs:authScheme "bearer_keypair_jwt" ;
+    cbs:shimTarget cbs:T_SQL ; cbs:egressFeeExposed "true"^^xsd:boolean ; cbs:routeSource "spec-only" .
+cbs:E_sf_status a cbs:Endpoint ; cbs:endpointId "snowflake-statement-status" ; cbs:service "snowflake" ;
+    cbs:method "GET" ; cbs:pathTemplate "/api/v2/statements/{handle}" ; cbs:authScheme "bearer_keypair_jwt" ;
+    cbs:shimTarget cbs:T_SQL ; cbs:egressFeeExposed "true"^^xsd:boolean ; cbs:routeSource "spec-only" .
+cbs:E_sf_cancel a cbs:Endpoint ; cbs:endpointId "snowflake-statement-cancel" ; cbs:service "snowflake" ;
+    cbs:method "POST" ; cbs:pathTemplate "/api/v2/statements/{handle}/cancel" ; cbs:authScheme "bearer_keypair_jwt" ;
+    cbs:shimTarget cbs:T_SQL ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "spec-only" .
+
+# ---------------------------------------------------------------- azure blob (sim4cloud azure.go)
+cbs:E_az_list_containers a cbs:Endpoint ; cbs:endpointId "azure-list-containers" ; cbs:service "azure-blob" ;
+    cbs:method "GET" ; cbs:pathTemplate "/{account}?comp=list" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+cbs:E_az_create_container a cbs:Endpoint ; cbs:endpointId "azure-create-container" ; cbs:service "azure-blob" ;
+    cbs:method "PUT" ; cbs:pathTemplate "/{account}/{container}?restype=container" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+cbs:E_az_get_container a cbs:Endpoint ; cbs:endpointId "azure-get-container" ; cbs:service "azure-blob" ;
+    cbs:method "GET" ; cbs:pathTemplate "/{account}/{container}?restype=container" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+cbs:E_az_head_container a cbs:Endpoint ; cbs:endpointId "azure-head-container" ; cbs:service "azure-blob" ;
+    cbs:method "HEAD" ; cbs:pathTemplate "/{account}/{container}?restype=container" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+cbs:E_az_list_blobs a cbs:Endpoint ; cbs:endpointId "azure-list-blobs" ; cbs:service "azure-blob" ;
+    cbs:method "GET" ; cbs:pathTemplate "/{account}/{container}?restype=container&comp=list" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+cbs:E_az_put_blob a cbs:Endpoint ; cbs:endpointId "azure-put-blob" ; cbs:service "azure-blob" ;
+    cbs:method "PUT" ; cbs:pathTemplate "/{account}/{container}/{blob}" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+cbs:E_az_get_blob a cbs:Endpoint ; cbs:endpointId "azure-get-blob" ; cbs:service "azure-blob" ;
+    cbs:method "GET" ; cbs:pathTemplate "/{account}/{container}/{blob}" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "true"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+cbs:E_az_head_blob a cbs:Endpoint ; cbs:endpointId "azure-head-blob" ; cbs:service "azure-blob" ;
+    cbs:method "HEAD" ; cbs:pathTemplate "/{account}/{container}/{blob}" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+cbs:E_az_delete_blob a cbs:Endpoint ; cbs:endpointId "azure-delete-blob" ; cbs:service "azure-blob" ;
+    cbs:method "DELETE" ; cbs:pathTemplate "/{account}/{container}/{blob}" ; cbs:authScheme "shared_key" ;
+    cbs:shimTarget cbs:T_RAID ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "emulator:azure.go" .
+
+# ---------------------------------------------------------------- power bi
+cbs:E_pbi_exec a cbs:Endpoint ; cbs:endpointId "powerbi-execute-queries" ; cbs:service "powerbi" ;
+    cbs:method "POST" ; cbs:pathTemplate "/v1.0/myorg/datasets/{datasetId}/executeQueries" ; cbs:authScheme "bearer_entra" ;
+    cbs:shimTarget cbs:T_SQL ; cbs:egressFeeExposed "true"^^xsd:boolean ; cbs:routeSource "spec-only" .
+cbs:E_pbi_exec_group a cbs:Endpoint ; cbs:endpointId "powerbi-execute-queries-in-group" ; cbs:service "powerbi" ;
+    cbs:method "POST" ; cbs:pathTemplate "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/executeQueries" ; cbs:authScheme "bearer_entra" ;
+    cbs:shimTarget cbs:T_SQL ; cbs:egressFeeExposed "true"^^xsd:boolean ; cbs:routeSource "spec-only" .
+
+# ---------------------------------------------------------------- entra
+cbs:E_entra_token a cbs:Endpoint ; cbs:endpointId "entra-token" ; cbs:service "entra" ;
+    cbs:method "POST" ; cbs:pathTemplate "/{tenant}/oauth2/v2.0/token" ; cbs:authScheme "client_credentials" ;
+    cbs:shimTarget cbs:T_TOKEN ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "spec-only" .
+cbs:E_entra_jwks a cbs:Endpoint ; cbs:endpointId "entra-jwks" ; cbs:service "entra" ;
+    cbs:method "GET" ; cbs:pathTemplate "/{tenant}/discovery/v2.0/keys" ; cbs:authScheme "none_public" ;
+    cbs:shimTarget cbs:T_TOKEN ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "spec-only" .
+
+# ---------------------------------------------------------------- okta
+cbs:E_okta_token a cbs:Endpoint ; cbs:endpointId "okta-token" ; cbs:service "okta" ;
+    cbs:method "POST" ; cbs:pathTemplate "/oauth2/v1/token" ; cbs:authScheme "client_secret_basic" ;
+    cbs:shimTarget cbs:T_TOKEN ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "spec-only" .
+cbs:E_okta_default_token a cbs:Endpoint ; cbs:endpointId "okta-default-token" ; cbs:service "okta" ;
+    cbs:method "POST" ; cbs:pathTemplate "/oauth2/default/v1/token" ; cbs:authScheme "client_secret_basic" ;
+    cbs:shimTarget cbs:T_TOKEN ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "spec-only" .
+cbs:E_okta_jwks a cbs:Endpoint ; cbs:endpointId "okta-jwks" ; cbs:service "okta" ;
+    cbs:method "GET" ; cbs:pathTemplate "/oauth2/v1/keys" ; cbs:authScheme "none_public" ;
+    cbs:shimTarget cbs:T_TOKEN ; cbs:egressFeeExposed "false"^^xsd:boolean ; cbs:routeSource "spec-only" .

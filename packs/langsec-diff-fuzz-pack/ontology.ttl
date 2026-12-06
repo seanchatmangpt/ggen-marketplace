@@ -1,0 +1,106 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ldf: <https://fmam.dev/ns/langsec-diff-fuzz#> .
+
+# Source of truth for the 5-way differential JSON parser harness.
+# Provenance (not an equality claim): the B=1 reference is the hand-built crate at
+# /Users/sac/langsec-moved-from-fmam/crates/langsec-json-airlock (parse_strict, Limits::default()).
+# Scope: JSON byte inputs. A TOML corpus is not modelled (no TOML parser is in the five-way set).
+
+# ---------------------------------------------------------------- classes
+ldf:Parser a rdfs:Class ; rdfs:label "Parser" ;
+    rdfs:comment "One parser under differential test; one driver per parser." .
+ldf:MutationClass a rdfs:Class ; rdfs:label "MutationClass" ;
+    rdfs:comment "A class of input mutation known to split JSON parsers." .
+ldf:Seed a rdfs:Class ; rdfs:label "Seed" ;
+    rdfs:comment "A concrete input (hex bytes) exercising one mutation class." .
+ldf:Driver a rdfs:Class ; rdfs:label "Driver" ;
+    rdfs:comment "A manufactured program that wraps one parser behind the NDJSON stdin/stdout protocol." .
+ldf:Disagreement a rdfs:Class ; rdfs:label "Disagreement" ;
+    rdfs:comment "A runtime finding: two parsers gave different verdicts on one input. Not authored here." .
+
+# ---------------------------------------------------------------- properties
+ldf:parserId a rdf:Property ; rdfs:comment "Stable parser identifier used in NDJSON output." .
+ldf:ordinal a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "0-based parser position; bit index in verdict masks." .
+ldf:runtime a rdf:Property ; rdfs:comment "node | python | go | rust." .
+ldf:command a rdf:Property ; rdfs:comment "Driver argv (shlex), run from the pack root, NDJSON on stdin." .
+ldf:isReference a rdf:Property ; rdfs:range xsd:boolean ; rdfs:comment "true for the B=1 StrictJsonMap airlock." .
+ldf:airlockPath a rdf:Property ; rdfs:comment "Filesystem path of the langsec-json-airlock crate." .
+ldf:airlockSrcPath a rdf:Property ; rdfs:comment "Absolute path of the airlock lib.rs, compiled into the Rust driver via #[path] (the crate's own Cargo.toml path dep on fmam-abi is broken after the move)." .
+ldf:abiPath a rdf:Property ; rdfs:comment "Absolute path of the fmam-abi crate the airlock source imports." .
+ldf:name a rdf:Property ; rdfs:comment "Mutation class name." .
+ldf:classOrdinal a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Integer class code used in zero-string .aod vectors." .
+ldf:seedId a rdf:Property .
+ldf:forClass a rdf:Property ; rdfs:comment "MutationClass a seed exercises." .
+ldf:inputHex a rdf:Property ; rdfs:comment "Input bytes as lowercase hex." .
+ldf:forParser a rdf:Property ; rdfs:comment "Parser a driver wraps." .
+ldf:template a rdf:Property ; rdfs:comment "Template path (relative to pack root) manufacturing the driver." .
+ldf:parserA a rdf:Property .
+ldf:parserB a rdf:Property .
+ldf:verdict a rdf:Property ; rdfs:comment "accept/refuse by parser A, then by parser B, e.g. accept/refuse." .
+
+# ---------------------------------------------------------------- parsers
+ldf:parser_v8 a ldf:Parser ; ldf:parserId "v8-json-parse" ; ldf:ordinal 0 ; ldf:runtime "node" ;
+    ldf:command "node drivers/diff_node.mjs" ; rdfs:comment "V8 JSON.parse over TextDecoder(utf-8, ignoreBOM) text." .
+ldf:parser_python a ldf:Parser ; ldf:parserId "python-json-loads" ; ldf:ordinal 1 ; ldf:runtime "python" ;
+    ldf:command "python3 drivers/diff_python.py" ; rdfs:comment "Python json.loads over raw bytes." .
+ldf:parser_go a ldf:Parser ; ldf:parserId "go-encoding-json" ; ldf:ordinal 2 ; ldf:runtime "go" ;
+    ldf:command "go run drivers/go/main.go" ; rdfs:comment "Go encoding/json Unmarshal into interface{}." .
+ldf:parser_serde a ldf:Parser ; ldf:parserId "rust-serde-json" ; ldf:ordinal 3 ; ldf:runtime "rust" ;
+    ldf:command "cargo run --quiet --release --manifest-path drivers/rust/Cargo.toml -- serde_json" ;
+    rdfs:comment "serde_json::from_slice::<Value>." .
+ldf:parser_airlock a ldf:Parser ; ldf:parserId "strict-json-map-airlock" ; ldf:ordinal 4 ; ldf:runtime "rust" ;
+    ldf:command "cargo run --quiet --release --manifest-path drivers/rust/Cargo.toml -- airlock" ;
+    ldf:isReference true ;
+    ldf:airlockPath "/Users/sac/langsec-moved-from-fmam/crates/langsec-json-airlock" ;
+    ldf:airlockSrcPath "/Users/sac/langsec-moved-from-fmam/crates/langsec-json-airlock/src/lib.rs" ;
+    ldf:abiPath "/Users/sac/fmam/crates/fmam-abi" ;
+    rdfs:comment "B=1 StrictJsonMap airlock: langsec_json_airlock::parse_strict with Limits::default()." .
+
+# ---------------------------------------------------------------- drivers (one per parser)
+ldf:driver_v8 a ldf:Driver ; ldf:forParser ldf:parser_v8 ; ldf:template "templates/diff_node.mjs.tera" .
+ldf:driver_python a ldf:Driver ; ldf:forParser ldf:parser_python ; ldf:template "templates/diff_python.py.tera" .
+ldf:driver_go a ldf:Driver ; ldf:forParser ldf:parser_go ; ldf:template "templates/diff_go.go.tera" .
+ldf:driver_serde a ldf:Driver ; ldf:forParser ldf:parser_serde ; ldf:template "templates/diff_rust.rs.tera" .
+ldf:driver_airlock a ldf:Driver ; ldf:forParser ldf:parser_airlock ; ldf:template "templates/diff_rust.rs.tera" .
+
+# ---------------------------------------------------------------- mutation classes
+ldf:mut_duplicate_key a ldf:MutationClass ; ldf:name "duplicate-key" ; ldf:classOrdinal 0 ;
+    rdfs:comment "Repeated object key; last-wins vs refuse." .
+ldf:mut_big_int a ldf:MutationClass ; ldf:name "big-int" ; ldf:classOrdinal 1 ;
+    rdfs:comment "Integer beyond 2^53 or exponent overflow." .
+ldf:mut_lone_surrogate a ldf:MutationClass ; ldf:name "lone-surrogate" ; ldf:classOrdinal 2 ;
+    rdfs:comment "Unpaired UTF-16 surrogate escape or its WTF-8 byte form." .
+ldf:mut_trailing_comma a ldf:MutationClass ; ldf:name "trailing-comma" ; ldf:classOrdinal 3 ;
+    rdfs:comment "Comma before closing brace." .
+ldf:mut_bom a ldf:MutationClass ; ldf:name "BOM" ; ldf:classOrdinal 4 ;
+    rdfs:comment "UTF-8 byte order mark prefix." .
+ldf:mut_comment a ldf:MutationClass ; ldf:name "comment" ; ldf:classOrdinal 5 ;
+    rdfs:comment "C-style comment inside the document." .
+ldf:mut_nan a ldf:MutationClass ; ldf:name "NaN" ; ldf:classOrdinal 6 ;
+    rdfs:comment "NaN literal." .
+ldf:mut_deep_nesting a ldf:MutationClass ; ldf:name "deep-nesting" ; ldf:classOrdinal 7 ;
+    rdfs:comment "Array nesting of depth 48 (the airlock default max_depth is 32)." .
+
+# ---------------------------------------------------------------- seeds (inputHex = UTF-8 JSON bytes)
+ldf:seed_dup_1 a ldf:Seed ; ldf:seedId "S-DUP-1" ; ldf:forClass ldf:mut_duplicate_key ;
+    ldf:inputHex "7b2261223a312c2261223a327d" .
+ldf:seed_bigint_1 a ldf:Seed ; ldf:seedId "S-BIGINT-1" ; ldf:forClass ldf:mut_big_int ;
+    ldf:inputHex "7b2261223a393030373139393235343734303939337d" .
+ldf:seed_bigint_2 a ldf:Seed ; ldf:seedId "S-BIGINT-2" ; ldf:forClass ldf:mut_big_int ;
+    ldf:inputHex "7b2261223a31653939397d" .
+ldf:seed_surr_1 a ldf:Seed ; ldf:seedId "S-SURR-1" ; ldf:forClass ldf:mut_lone_surrogate ;
+    ldf:inputHex "7b2261223a225c7564383030227d" .
+ldf:seed_surr_2 a ldf:Seed ; ldf:seedId "S-SURR-2" ; ldf:forClass ldf:mut_lone_surrogate ;
+    ldf:inputHex "7b2261223a22eda080227d" .
+ldf:seed_comma_1 a ldf:Seed ; ldf:seedId "S-COMMA-1" ; ldf:forClass ldf:mut_trailing_comma ;
+    ldf:inputHex "7b2261223a312c7d" .
+ldf:seed_bom_1 a ldf:Seed ; ldf:seedId "S-BOM-1" ; ldf:forClass ldf:mut_bom ;
+    ldf:inputHex "efbbbf7b2261223a317d" .
+ldf:seed_comment_1 a ldf:Seed ; ldf:seedId "S-COMMENT-1" ; ldf:forClass ldf:mut_comment ;
+    ldf:inputHex "7b2261223a312f2a782a2f7d" .
+ldf:seed_nan_1 a ldf:Seed ; ldf:seedId "S-NAN-1" ; ldf:forClass ldf:mut_nan ;
+    ldf:inputHex "7b2261223a4e614e7d" .
+ldf:seed_deep_1 a ldf:Seed ; ldf:seedId "S-DEEP-1" ; ldf:forClass ldf:mut_deep_nesting ;
+    ldf:inputHex "7b2261223a5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d7d" .

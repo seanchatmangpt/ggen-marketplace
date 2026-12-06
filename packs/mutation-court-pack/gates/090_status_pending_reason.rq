@@ -1,0 +1,33 @@
+# MESSAGE: status is in the closed vocabulary {ACTIVE, PENDING_TARGET}; every PENDING_TARGET mutant carries no mutation (anchor/replacement) and a non-empty pendingReason, with no exemption for any killCmd (the former killCmd "true" placeholder exemption is removed). Any row is a refusal.
+# Anti-vacuity: an empty Mutant family fires NO_MUTANTS.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:status ?s }
+    BIND("STATUS_MISSING" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant ; mut:status ?s .
+    FILTER(?s != "ACTIVE" && ?s != "PENDING_TARGET")
+    BIND("STATUS_NOT_IN_VOCABULARY" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant ; mut:status "PENDING_TARGET" .
+    FILTER NOT EXISTS { ?m mut:pendingReason ?r . FILTER(STRLEN(STR(?r)) > 0) }
+    BIND("PENDING_MISSING_REASON" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant ; mut:status "PENDING_TARGET" .
+    { ?m mut:anchor ?x } UNION { ?m mut:replacement ?x }
+    BIND("PENDING_HAS_MUTATION" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mut:Mutant } }
+    FILTER(?n = 0)
+    BIND("NO_MUTANTS" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

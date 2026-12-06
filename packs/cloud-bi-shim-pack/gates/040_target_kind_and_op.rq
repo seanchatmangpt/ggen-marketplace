@@ -1,0 +1,35 @@
+# MESSAGE: every ShimTarget has a kind from the closed set {fmam_sql, smalt_raid,
+# local_token_mint}; an fmam_sql target carries opHex within 0x02XX (DataDuckdbQuery family).
+# The COUNT sub-select fires SHIM_TARGET_COUNT_ZERO on an empty family (anti-vacuity).
+# Any row is a refusal.
+PREFIX cbs: <https://fmam.dev/ns/cloud-bi-shim#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?t) AS ?n) WHERE { ?t a cbs:ShimTarget } }
+    FILTER(?n = 0)
+    BIND("SHIM_TARGET_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?t a cbs:ShimTarget .
+    FILTER NOT EXISTS { ?t cbs:targetKind ?k }
+    BIND("TARGET_WITHOUT_KIND" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a cbs:ShimTarget ; cbs:targetKind ?k .
+    FILTER(!(STR(?k) IN ("fmam_sql", "smalt_raid", "local_token_mint")))
+    BIND("TARGET_KIND_OUTSIDE_SET" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  } UNION {
+    ?t a cbs:ShimTarget ; cbs:targetKind "fmam_sql" .
+    FILTER NOT EXISTS { ?t cbs:opHex ?o }
+    BIND("SQL_TARGET_WITHOUT_OP" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a cbs:ShimTarget ; cbs:targetKind "fmam_sql" ; cbs:opHex ?o .
+    FILTER(!REGEX(STR(?o), "^0x02[0-9A-Fa-f]{2}$"))
+    BIND("SQL_OP_OUTSIDE_0X02XX" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

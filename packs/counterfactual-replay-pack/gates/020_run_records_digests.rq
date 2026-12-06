@@ -1,0 +1,34 @@
+# MESSAGE: every rpl:ReplayRun must record both a corpusDigest and a cartridgeDigest, each 64
+# lowercase hex characters (sha256). The COUNT sub-select always yields a row, so an empty
+# ReplayRun family fires REPLAY_RUN_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX rpl: <https://fmam.dev/ns/counterfactual-replay#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r a rpl:ReplayRun } }
+    FILTER(?n = 0)
+    BIND("REPLAY_RUN_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun .
+    FILTER NOT EXISTS { ?r rpl:corpusDigest ?c }
+    BIND("RUN_WITHOUT_CORPUS_DIGEST" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun .
+    FILTER NOT EXISTS { ?r rpl:cartridgeDigest ?c }
+    BIND("RUN_WITHOUT_CARTRIDGE_DIGEST" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun ; rpl:corpusDigest ?c .
+    FILTER(!REGEX(STR(?c), "^[0-9a-f]{64}$"))
+    BIND("CORPUS_DIGEST_MALFORMED" AS ?violation)
+    BIND(CONCAT(STR(?r), " ", STR(?c)) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun ; rpl:cartridgeDigest ?c .
+    FILTER(!REGEX(STR(?c), "^[0-9a-f]{64}$"))
+    BIND("CARTRIDGE_DIGEST_MALFORMED" AS ?violation)
+    BIND(CONCAT(STR(?r), " ", STR(?c)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

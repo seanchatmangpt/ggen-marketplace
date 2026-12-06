@@ -1,0 +1,21 @@
+# MESSAGE: every scanner adapter must declare every parity refusal reason. The COUNT sub-select
+# fires when no scanner adapter exists (anti-vacuity). Any row is a refusal.
+PREFIX lsa: <https://fmam.dev/ns/langsec-adapters#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a a lsa:Adapter ; lsa:scanner true } }
+    FILTER(?n = 0)
+    BIND("NO_SCANNER_ADAPTERS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?a a lsa:Adapter ; lsa:scanner true .
+    VALUES ?req { "size" "utf8" "bom" "depth" "string-too-long" "number-token-too-long" "too-many-members"
+                  "int-beyond-2^53" "number-beyond-2^53" "duplicate-key" "forbidden-key"
+                  "top-level-not-object" "trailing-bytes" }
+    FILTER NOT EXISTS { ?a lsa:refusesReason ?req }
+    BIND("SCANNER_REASON_MISSING" AS ?violation)
+    BIND(CONCAT(STR(?a), " ", ?req) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

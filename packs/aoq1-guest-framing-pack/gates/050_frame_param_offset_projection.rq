@@ -1,0 +1,45 @@
+# MESSAGE: every FrameParam with aq:windowOffset must declare aq:offsetName (projected as *_AT);
+# every aq:offsetName must end _AT and have a windowOffset; no FrameParam aq:name may end _AT
+# (size consts are *_BYTES). aq:budgetFrames and aq:budgetName must pair. Any row is a refusal.
+# Anti-vacuity: at least one FrameParam must carry aq:windowOffset.
+PREFIX aq: <https://fmam.dev/ns/aoq1-guest-framing#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?p) AS ?n) WHERE { ?p a aq:FrameParam ; aq:windowOffset ?o } }
+    FILTER(?n = 0)
+    BIND("FRAME_PARAM_NO_WINDOW_OFFSET" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam ; aq:windowOffset ?o .
+    FILTER NOT EXISTS { ?p aq:offsetName ?on }
+    BIND("FRAME_PARAM_OFFSET_NAME_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam ; aq:offsetName ?on .
+    FILTER NOT EXISTS { ?p aq:windowOffset ?o }
+    BIND("FRAME_PARAM_OFFSET_VALUE_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam ; aq:offsetName ?on .
+    FILTER(!STRENDS(STR(?on), "_AT"))
+    BIND("FRAME_PARAM_OFFSET_NAME_NOT_AT" AS ?violation)
+    BIND(STR(?on) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam ; aq:name ?nm .
+    FILTER(STRENDS(STR(?nm), "_AT"))
+    BIND("FRAME_PARAM_SIZE_NAME_ENDS_AT" AS ?violation)
+    BIND(STR(?nm) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam ; aq:budgetFrames ?b .
+    FILTER NOT EXISTS { ?p aq:budgetName ?bn }
+    BIND("FRAME_PARAM_BUDGET_NAME_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aq:FrameParam ; aq:budgetName ?bn .
+    FILTER NOT EXISTS { ?p aq:budgetFrames ?b }
+    BIND("FRAME_PARAM_BUDGET_VALUE_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

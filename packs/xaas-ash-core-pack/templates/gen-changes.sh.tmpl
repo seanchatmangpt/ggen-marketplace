@@ -8,9 +8,25 @@ set -euo pipefail
 
 echo "=== XaaS per-resource change/validation modules (ggen-generated): $(date) ==="
 
+_chk() {
+  case "$1" in
+    *[!A-Za-z0-9_.]*|'') echo "REFUSED: unsafe RDF-derived word" >&2; exit 1 ;;
+  esac
+}
+
+# Validation block: every RDF-derived word is checked BEFORE any command runs.
 {% for row in results %}
-mix ash.gen.change {{ row["domainModule"] }}.Changes.{{ row["moduleName"] }}Approve --yes
-mix ash.gen.validation {{ row["domainModule"] }}.Validations.{{ row["moduleName"] }}RequiresApprover --yes
+{%- set dm = row["domainModule"] | replace(from="'", to="'\''") %}
+{%- set mn = row["moduleName"] | replace(from="'", to="'\''") %}
+_chk '{{ dm }}'
+_chk '{{ mn }}'
+{% endfor %}
+
+{% for row in results %}
+{%- set dm = row["domainModule"] | replace(from="'", to="'\''") %}
+{%- set mn = row["moduleName"] | replace(from="'", to="'\''") %}
+mix ash.gen.change '{{ dm }}.Changes.{{ mn }}Approve' --yes
+mix ash.gen.validation '{{ dm }}.Validations.{{ mn }}RequiresApprover' --yes
 {% endfor %}
 
 mix compile

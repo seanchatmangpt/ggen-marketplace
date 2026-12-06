@@ -1,0 +1,58 @@
+# MESSAGE: every approval request carries a 64-hex nonce, nonces are unique across requests, at
+# most one receipt exists per nonce (replay set is single-use, passkey.rs RecoveryVault `used`),
+# each receipt nonce equals its request nonce, and replayState is fresh or consumed. The schema
+# must declare nonce required (anti-vacuity branch). Any row is a refusal.
+PREFIX sap: <https://fmam.dev/ns/seat-approval#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    VALUES ?probe { 1 }
+    FILTER NOT EXISTS { ?f a sap:ReceiptField ; sap:fieldName "nonce" ; sap:required true }
+    BIND("RECEIPT_SCHEMA_NONCE_NOT_REQUIRED" AS ?violation)
+    BIND("nonce" AS ?detail)
+  } UNION {
+    ?q a sap:ApprovalRequest .
+    FILTER NOT EXISTS { ?q sap:nonce ?n }
+    BIND("REQUEST_WITHOUT_NONCE" AS ?violation)
+    BIND(STR(?q) AS ?detail)
+  } UNION {
+    ?q a sap:ApprovalRequest ; sap:nonce ?n .
+    FILTER(!REGEX(STR(?n), "^[0-9a-f]{64}$"))
+    BIND("NONCE_MALFORMED" AS ?violation)
+    BIND(STR(?q) AS ?detail)
+  } UNION {
+    ?q1 a sap:ApprovalRequest ; sap:nonce ?n .
+    ?q2 a sap:ApprovalRequest ; sap:nonce ?n .
+    FILTER(STR(?q1) < STR(?q2))
+    BIND("DUPLICATE_REQUEST_NONCE" AS ?violation)
+    BIND(CONCAT(STR(?q1), " , ", STR(?q2)) AS ?detail)
+  } UNION {
+    ?r1 a sap:ApprovalReceipt ; sap:nonce ?n .
+    ?r2 a sap:ApprovalReceipt ; sap:nonce ?n .
+    FILTER(STR(?r1) < STR(?r2))
+    BIND("NONCE_REPLAYED_ACROSS_RECEIPTS" AS ?violation)
+    BIND(CONCAT(STR(?r1), " , ", STR(?r2)) AS ?detail)
+  } UNION {
+    ?r a sap:ApprovalReceipt .
+    FILTER NOT EXISTS { ?r sap:nonce ?n }
+    BIND("RECEIPT_WITHOUT_NONCE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sap:ApprovalReceipt ; sap:forRequest ?q ; sap:nonce ?n .
+    ?q sap:nonce ?m .
+    FILTER(STR(?n) != STR(?m))
+    BIND("RECEIPT_NONCE_MISMATCHES_REQUEST" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sap:ApprovalReceipt ; sap:replayState ?st .
+    FILTER(!(STR(?st) IN ("fresh", "consumed")))
+    BIND("REPLAY_STATE_OUTSIDE_SET" AS ?violation)
+    BIND(STR(?st) AS ?detail)
+  } UNION {
+    ?r a sap:ApprovalReceipt .
+    FILTER NOT EXISTS { ?r sap:replayState ?st }
+    BIND("RECEIPT_WITHOUT_REPLAY_STATE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

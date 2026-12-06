@@ -1,0 +1,32 @@
+# MESSAGE: REFUSED_SWITCH_FEE. Art. 29(1): from 2027-01-12 no switching charge may be
+# imposed. A charge valid on or after the cutoff with amount above zero, a charge lacking
+# amount or validFrom, a charge whose amount/validFrom has the wrong datatype (a SPARQL
+# comparison on a mistyped literal errors and would silently drop the row), or a graph with
+# no charge at all (anti-vacuity) is a refusal.
+PREFIX eda: <https://ggen.dev/ns/eda#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT ?charge ?reason WHERE {
+  {
+    ?charge a eda:SwitchCharge ;
+            eda:amount ?amount ;
+            eda:validFrom ?validFrom .
+    FILTER(DATATYPE(?validFrom) = xsd:date && isNumeric(?amount))
+    FILTER(?validFrom >= "2027-01-12"^^xsd:date && ?amount > 0)
+    BIND("NONZERO_FEE_AFTER_CUTOFF" AS ?reason)
+  } UNION {
+    ?charge a eda:SwitchCharge .
+    FILTER NOT EXISTS { ?charge eda:amount ?a . ?charge eda:validFrom ?d }
+    BIND("INCOMPLETE_CHARGE" AS ?reason)
+  } UNION {
+    ?charge a eda:SwitchCharge ;
+            eda:amount ?amount ;
+            eda:validFrom ?validFrom .
+    FILTER(DATATYPE(?validFrom) != xsd:date || !isNumeric(?amount))
+    BIND("MISTYPED_CHARGE" AS ?reason)
+  } UNION {
+    BIND(eda:ChargeFamily AS ?charge)
+    BIND("NO_SWITCH_CHARGE_DECLARED" AS ?reason)
+    FILTER NOT EXISTS { ?c a eda:SwitchCharge }
+  }
+}
+ORDER BY ?charge ?reason

@@ -1,0 +1,40 @@
+# MESSAGE: every Fleet must carry exactly one integer cwe_unlock_mask in 0..1023 (bits 10..31 are
+# reserved, refused 0xE502) and a subsidiaryCount (integer or UNSET). The COUNT sub-select always
+# yields a row, so an empty Fleet family fires FLEET_COUNT_ZERO (anti-vacuity branch). Any row is
+# a refusal.
+PREFIX pw: <https://fmam.dev/ns/parametric-warranty#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?f) AS ?n) WHERE { ?f a pw:Fleet } }
+    FILTER(?n < 1)
+    BIND("FLEET_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?f a pw:Fleet .
+    FILTER NOT EXISTS { ?f pw:cweUnlockMask ?m }
+    BIND("FLEET_MASK_MISSING" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?f a pw:Fleet ; pw:cweUnlockMask ?m .
+    FILTER(!isNumeric(?m))
+    BIND("FLEET_MASK_NOT_NUMERIC" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?f a pw:Fleet ; pw:cweUnlockMask ?m .
+    FILTER(isNumeric(?m) && (?m < 0 || ?m > 1023))
+    BIND("FLEET_MASK_RESERVED_BITS_0xE502" AS ?violation)
+    BIND(CONCAT(STR(?f), " ", STR(?m)) AS ?detail)
+  } UNION {
+    ?f a pw:Fleet .
+    FILTER NOT EXISTS { ?f pw:subsidiaryCount ?c }
+    BIND("FLEET_SUBSIDIARY_COUNT_MISSING" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?f a pw:Fleet ; pw:subsidiaryCount ?c .
+    FILTER(STR(?c) != "UNSET" && (!isNumeric(?c) || ?c < 0))
+    BIND("FLEET_SUBSIDIARY_COUNT_INVALID" AS ?violation)
+    BIND(CONCAT(STR(?f), " ", STR(?c)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

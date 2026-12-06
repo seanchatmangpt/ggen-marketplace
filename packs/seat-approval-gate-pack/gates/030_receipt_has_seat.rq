@@ -1,0 +1,60 @@
+# MESSAGE: every approval receipt names a seat id that resolves to a Seat, carries a 64-hex
+# assertion digest, and every Seat is dual-key: two distinct hardware authenticators (primary_hw
+# and backup_hw, passkey.rs SeatCredentialShape). The receipt-field schema must declare seatId
+# required (anti-vacuity branch). Any row is a refusal.
+PREFIX sap: <https://fmam.dev/ns/seat-approval#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    VALUES ?probe { 1 }
+    FILTER NOT EXISTS { ?f a sap:ReceiptField ; sap:fieldName "seatId" ; sap:required true }
+    BIND("RECEIPT_SCHEMA_SEATID_NOT_REQUIRED" AS ?violation)
+    BIND("seatId" AS ?detail)
+  } UNION {
+    ?r a sap:ApprovalReceipt .
+    FILTER NOT EXISTS { ?r sap:seatId ?s }
+    BIND("RECEIPT_WITHOUT_SEAT_ID" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sap:ApprovalReceipt ; sap:seatId ?sid .
+    FILTER NOT EXISTS { ?s a sap:Seat ; sap:seatId ?sid }
+    BIND("RECEIPT_SEAT_UNKNOWN" AS ?violation)
+    BIND(STR(?sid) AS ?detail)
+  } UNION {
+    ?r a sap:ApprovalReceipt .
+    FILTER NOT EXISTS { ?r sap:assertionDigest ?d }
+    BIND("RECEIPT_WITHOUT_ASSERTION_DIGEST" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a sap:ApprovalReceipt ; sap:assertionDigest ?d .
+    FILTER(!REGEX(STR(?d), "^[0-9a-f]{64}$"))
+    BIND("RECEIPT_DIGEST_MALFORMED" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?s a sap:Seat .
+    FILTER NOT EXISTS { ?s sap:primaryAuthenticator ?p }
+    BIND("SEAT_WITHOUT_PRIMARY_HW" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a sap:Seat .
+    FILTER NOT EXISTS { ?s sap:backupAuthenticator ?b }
+    BIND("SEAT_WITHOUT_BACKUP_HW" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a sap:Seat ; sap:primaryAuthenticator ?p ; sap:backupAuthenticator ?b .
+    FILTER(STR(?p) = STR(?b))
+    BIND("SEAT_AUTHENTICATORS_NOT_DISTINCT" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a sap:Seat .
+    FILTER NOT EXISTS { ?s sap:authenticatorKind "HardwareFido2Prf" }
+    BIND("SEAT_NOT_HARDWARE_FIDO2_PRF" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a sap:Seat .
+    FILTER NOT EXISTS { ?s sap:seatId ?sid }
+    BIND("SEAT_WITHOUT_SEAT_ID" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

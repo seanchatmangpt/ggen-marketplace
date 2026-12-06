@@ -1,0 +1,40 @@
+# MESSAGE: every McpTool carries a name and exactly one verb class drawn from
+# {SELECT, CONSTRUCT, DO}; tool names are unique. The COUNT sub-select fires NO_TOOLS on an
+# empty tool family (anti-vacuity branch). Any row is a refusal.
+PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?t) AS ?cnt) WHERE { ?t a lmp:McpTool } }
+    FILTER(?cnt = 0)
+    BIND("NO_TOOLS" AS ?violation)
+    BIND(STR(?cnt) AS ?detail)
+  } UNION {
+    ?t a lmp:McpTool .
+    FILTER NOT EXISTS { ?t lmp:toolName ?nm }
+    BIND("TOOL_WITHOUT_NAME" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a lmp:McpTool .
+    FILTER NOT EXISTS { ?t lmp:verbClass ?v }
+    BIND("TOOL_WITHOUT_VERB" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a lmp:McpTool ; lmp:verbClass ?v1 , ?v2 .
+    FILTER(STR(?v1) < STR(?v2))
+    BIND("TOOL_MULTIPLE_VERBS" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a lmp:McpTool ; lmp:verbClass ?v .
+    FILTER(?v NOT IN (lmp:verb_SELECT, lmp:verb_CONSTRUCT, lmp:verb_DO))
+    BIND("TOOL_VERB_UNKNOWN" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?t1 a lmp:McpTool ; lmp:toolName ?nm .
+    ?t2 a lmp:McpTool ; lmp:toolName ?nm .
+    FILTER(STR(?t1) < STR(?t2))
+    BIND("DUPLICATE_TOOL_NAME" AS ?violation)
+    BIND(STR(?nm) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

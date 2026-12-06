@@ -1,0 +1,25 @@
+# MESSAGE: exactly 14 SIMULATED surety scenarios (S01..S14), each with a code and a label.
+# The COUNT sub-select always yields a row, so an empty scenario family fires
+# SCENARIO_COUNT_NOT_14 (anti-vacuity branch).
+PREFIX bio:  <https://fmam.dev/ns/aleph-omnibus-burnin#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a bio:Scenario } }
+    FILTER(?n != 14)
+    BIND("SCENARIO_COUNT_NOT_14" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?s a bio:Scenario .
+    FILTER NOT EXISTS { ?s bio:code ?c }
+    BIND("SCENARIO_WITHOUT_CODE" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?s a bio:Scenario .
+    FILTER NOT EXISTS { ?s rdfs:label ?l . FILTER(STRLEN(STR(?l)) > 0) }
+    BIND("SCENARIO_WITHOUT_LABEL" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

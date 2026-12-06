@@ -1,0 +1,35 @@
+# MESSAGE: every hrc:Rule carries a numeric hrc:threshold flagged hrc:thresholdStatus
+# "ILLUSTRATIVE". No threshold may claim statutory or any other standing. Empty Rule family
+# fires RULE_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r a hrc:Rule } }
+    FILTER(?n = 0)
+    BIND("RULE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r a hrc:Rule .
+    FILTER NOT EXISTS { ?r hrc:threshold ?t }
+    BIND("RULE_WITHOUT_THRESHOLD" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a hrc:Rule .
+    FILTER NOT EXISTS { ?r hrc:thresholdStatus ?s }
+    BIND("THRESHOLD_NOT_FLAGGED" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a hrc:Rule ; hrc:thresholdStatus ?s .
+    FILTER(STR(?s) != "ILLUSTRATIVE")
+    BIND("THRESHOLD_NOT_ILLUSTRATIVE" AS ?violation)
+    BIND(CONCAT(STR(?r), " status=", STR(?s)) AS ?detail)
+  } UNION {
+    ?r a hrc:Rule ; hrc:threshold ?t .
+    FILTER(!isLiteral(?t) || !(DATATYPE(?t) IN (<http://www.w3.org/2001/XMLSchema#integer>,
+                                                <http://www.w3.org/2001/XMLSchema#decimal>)))
+    BIND("THRESHOLD_NOT_NUMERIC" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

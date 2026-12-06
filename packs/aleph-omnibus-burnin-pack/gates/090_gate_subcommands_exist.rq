@@ -1,0 +1,46 @@
+# MESSAGE: every aleph_gate.py subcommand named in a bio:gate string must exist in
+# /Users/sac/fmam/scripts/aleph_gate.py. The valid set below is PINNED from
+# SUBCOMMAND_HANDLERS (35 keys) plus the synthetic "all" (SUBCOMMANDS). Re-pin when the
+# handler table changes. Each epoch declares its subcommands as bio:gateSubcommand; this gate
+# checks (a) at least one declaration exists (anti-vacuity), (b) each declaration is in the
+# pinned set, (c) each declaration appears as a token in the epoch's bio:gate string,
+# (d) the number of "aleph_gate.py" occurrences in the gate string equals the declaration
+# count, so an undeclared subcommand cannot hide in a gate string.
+PREFIX bio: <https://fmam.dev/ns/aleph-omnibus-burnin#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(?s0) AS ?n) WHERE { ?e0 a bio:Epoch ; bio:gateSubcommand ?s0 } }
+    FILTER(?n = 0)
+    BIND("NO_GATE_SUBCOMMANDS_DECLARED" AS ?violation)
+    BIND("0" AS ?detail)
+  } UNION {
+    ?e a bio:Epoch ; bio:gateSubcommand ?s .
+    FILTER(!(STR(?s) IN (
+      "zd4-mut-80", "packs-22", "langsec-ecosystem-court", "field-gaps-court", "purity",
+      "in-aleph", "vacuity", "packs", "dfcm", "kanban", "exhibit", "ratchet", "serde-ratchet",
+      "pplan-parity", "abi-parity", "bench", "manifest-emit", "manifest-verify", "otp-bundle",
+      "no-worktrees", "verify-immutable", "docs-alignment", "docs-hygiene", "dflss-case-study",
+      "rtmd-hygiene", "rtmd-collision", "aod-scan", "gate-6", "factory-stop", "skeptic",
+      "caller-parity", "quarantine-airlock", "ownership-boundaries", "ash-chicago-roundtrip",
+      "gate-5c", "inv-08", "inv-15", "all"
+    )))
+    BIND("GATE_SUBCOMMAND_NOT_IN_ALEPH_GATE" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?e a bio:Epoch ; bio:gate ?g ; bio:gateSubcommand ?s .
+    FILTER(!REGEX(STR(?g), CONCAT("aleph_gate\\.py ", STR(?s), "( |$)")))
+    BIND("DECLARED_SUBCOMMAND_NOT_IN_GATE_STRING" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    { SELECT ?e ?g (COUNT(DISTINCT ?s2) AS ?d) WHERE {
+        ?e a bio:Epoch ; bio:gate ?g .
+        OPTIONAL { ?e bio:gateSubcommand ?s2 }
+      } GROUP BY ?e ?g }
+    BIND((STRLEN(STR(?g)) - STRLEN(REPLACE(STR(?g), "aleph_gate\\.py", ""))) / 13 AS ?occ)
+    FILTER(?occ != ?d)
+    BIND("GATE_STRING_SUBCOMMAND_COUNT_MISMATCH" AS ?violation)
+    BIND(CONCAT(STR(?e), " occurrences=", STR(?occ), " declared=", STR(?d)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,24 @@
+# MESSAGE: no predicate, class or object IRI may sit in a private namespace. The pack speaks
+# only through the public sqd: vocabulary; any IRI whose text contains 'private' is refused.
+# Any row is a refusal. Enforced by witnesses (pass: public-only; fail: private predicate).
+PREFIX sqd: <https://fmam.dev/ns/snowflake-sql-dialect#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?s ?p ?o .
+    FILTER(CONTAINS(LCASE(STR(?p)), "private"))
+    BIND("PRIVATE_PREDICATE" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?s a ?t .
+    FILTER(CONTAINS(LCASE(STR(?t)), "private"))
+    BIND("PRIVATE_CLASS" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?s ?p ?o .
+    FILTER(isIRI(?o) && CONTAINS(LCASE(STR(?o)), "private"))
+    BIND("PRIVATE_OBJECT_IRI" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

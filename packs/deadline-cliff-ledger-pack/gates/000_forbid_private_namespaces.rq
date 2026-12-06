@@ -1,0 +1,35 @@
+# MESSAGE: REFUSED_PRIVATE_NAMESPACE. Every predicate, rdf:type object and literal datatype
+# must come from the public whitelist or the pack's own public eda: namespace. Any row is a
+# refusal (marketplace.py evaluates SELECT only).
+#
+# Whitelist: rdf, rdfs, xsd, sh, and eda: <https://ggen.dev/ns/eda#>.
+
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+PREFIX sh:   <http://www.w3.org/ns/shacl#>
+
+SELECT DISTINCT ?violation ?iri ?role WHERE {
+  {
+    ?s ?iri ?o .
+    BIND("predicate" AS ?role)
+  } UNION {
+    ?s rdf:type ?iri .
+    BIND("class-position" AS ?role)
+  } UNION {
+    ?s ?p ?o .
+    FILTER(isLiteral(?o))
+    BIND(DATATYPE(?o) AS ?iri)
+    BIND("datatype" AS ?role)
+  }
+  FILTER(isIRI(?iri))
+  FILTER(
+    !STRSTARTS(STR(?iri), "http://www.w3.org/1999/02/22-rdf-syntax-ns#") &&
+    !STRSTARTS(STR(?iri), "http://www.w3.org/2000/01/rdf-schema#") &&
+    !STRSTARTS(STR(?iri), "http://www.w3.org/2001/XMLSchema#") &&
+    !STRSTARTS(STR(?iri), "http://www.w3.org/ns/shacl#") &&
+    !STRSTARTS(STR(?iri), "https://ggen.dev/ns/eda#")
+  )
+  BIND("PRIVATE_NAMESPACE" AS ?violation)
+}
+ORDER BY ?role ?iri

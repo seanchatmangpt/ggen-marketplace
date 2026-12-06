@@ -1,0 +1,20 @@
+# MESSAGE: the three sealed wire frame kinds must exist with the sizes pinned from fmam-abi:
+# aod 416 (AOD_MIN_LEN), CtrtShadow 352 (CTRT trailer), PCCf 736 (FLAG_HAS_PCCF_736 block).
+# Missing kind or wrong size is a refusal; any row is a refusal.
+PREFIX aqr: <https://fmam.dev/ns/airgap-qr-relay#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    VALUES (?name ?size) { ("aod" 416) ("CtrtShadow" 352) ("PCCf" 736) }
+    FILTER NOT EXISTS { ?f a aqr:Frame ; aqr:frameName ?name }
+    BIND("FRAME_KIND_MISSING" AS ?violation)
+    BIND(?name AS ?detail)
+  } UNION {
+    VALUES (?name ?size) { ("aod" 416) ("CtrtShadow" 352) ("PCCf" 736) }
+    ?f a aqr:Frame ; aqr:frameName ?name ; aqr:byteSize ?actual .
+    FILTER(?actual != ?size)
+    BIND("FRAME_SIZE_MISMATCH" AS ?violation)
+    BIND(CONCAT(?name, " actual=", STR(?actual), " expected=", STR(?size)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

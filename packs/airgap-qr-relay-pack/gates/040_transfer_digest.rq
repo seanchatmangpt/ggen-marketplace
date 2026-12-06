@@ -1,0 +1,50 @@
+# MESSAGE: every Transfer records a well-formed total sha256 (64 lowercase hex), exactly chunkCount
+# Chunk records, and a well-formed sha256 per Chunk. Empty Transfer family fires
+# TRANSFER_COUNT_LT_1 (anti-vacuity). Any row is a refusal.
+PREFIX aqr: <https://fmam.dev/ns/airgap-qr-relay#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?t) AS ?n) WHERE { ?t a aqr:Transfer } }
+    FILTER(?n < 1)
+    BIND("TRANSFER_COUNT_LT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?t a aqr:Transfer .
+    FILTER NOT EXISTS { ?t aqr:totalSha256 ?d }
+    BIND("TOTAL_DIGEST_MISSING" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a aqr:Transfer ; aqr:totalSha256 ?d .
+    FILTER(!REGEX(STR(?d), "^[0-9a-f]{64}$"))
+    BIND("TOTAL_DIGEST_MALFORMED" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    {
+      SELECT ?t ?c (COUNT(DISTINCT ?ch) AS ?n) WHERE {
+        ?t a aqr:Transfer ; aqr:chunkCount ?c .
+        OPTIONAL { ?t aqr:hasChunk ?ch }
+      } GROUP BY ?t ?c
+    }
+    FILTER(?n != ?c)
+    BIND("CHUNK_RECORDS_NE_CHUNK_COUNT" AS ?violation)
+    BIND(CONCAT(STR(?t), " records=", STR(?n), " chunkCount=", STR(?c)) AS ?detail)
+  } UNION {
+    ?t a aqr:Transfer .
+    FILTER NOT EXISTS { ?t aqr:chunkCount ?c }
+    BIND("TRANSFER_CHUNK_COUNT_MISSING" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    ?t a aqr:Transfer ; aqr:hasChunk ?ch .
+    FILTER NOT EXISTS { ?ch aqr:chunkSha256 ?d }
+    BIND("CHUNK_DIGEST_MISSING" AS ?violation)
+    BIND(STR(?ch) AS ?detail)
+  } UNION {
+    ?t a aqr:Transfer ; aqr:hasChunk ?ch .
+    ?ch aqr:chunkSha256 ?d .
+    FILTER(!REGEX(STR(?d), "^[0-9a-f]{64}$"))
+    BIND("CHUNK_DIGEST_MALFORMED" AS ?violation)
+    BIND(STR(?ch) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

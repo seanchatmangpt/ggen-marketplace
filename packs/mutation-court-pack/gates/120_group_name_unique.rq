@@ -1,0 +1,24 @@
+# MESSAGE: every mut:Group name is unique (the registry template joins mutants to groups by groupName, so two groups sharing a name would merge strata) and every group carries at most one name. Any row is a refusal.
+# Anti-vacuity: an empty Group family fires NO_GROUPS.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?g1 a mut:Group ; mut:groupName ?nm .
+    ?g2 a mut:Group ; mut:groupName ?nm .
+    FILTER(STR(?g1) < STR(?g2))
+    BIND("GROUP_NAME_DUPLICATE" AS ?violation)
+    BIND(CONCAT(STR(?nm), ": ", STR(?g1), " ", STR(?g2)) AS ?detail)
+  } UNION {
+    ?g a mut:Group ; mut:groupName ?n1, ?n2 .
+    FILTER(STR(?n1) < STR(?n2))
+    BIND("GROUP_MULTIPLE_NAMES" AS ?violation)
+    BIND(CONCAT(STR(?g), ": ", STR(?n1), " ", STR(?n2)) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?g) AS ?n) WHERE { ?g a mut:Group } }
+    FILTER(?n = 0)
+    BIND("NO_GROUPS" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,36 @@
+# MESSAGE: every DO-class action must be gated by a receipt requirement naming a Seat, the DO
+# verb class must require a receipt, and the policy must say DO requires a receipt. The COUNT
+# sub-select always yields a row, so a graph with zero DO actions fires DO_ACTION_COUNT_ZERO
+# (anti-vacuity branch). Any row is a refusal.
+PREFIX sap: <https://fmam.dev/ns/seat-approval#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?a) AS ?n) WHERE {
+        ?a a sap:Action ; sap:verbClass ?v . ?v sap:verbName "DO" } }
+    FILTER(?n = 0)
+    BIND("DO_ACTION_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?a a sap:Action ; sap:verbClass ?v . ?v sap:verbName "DO" .
+    FILTER NOT EXISTS { ?a sap:gatedBy ?r . ?r a sap:ReceiptRequirement }
+    BIND("DO_ACTION_WITHOUT_RECEIPT_REQUIREMENT" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?v a sap:VerbClass ; sap:verbName "DO" .
+    FILTER NOT EXISTS { ?v sap:requiresReceipt true }
+    BIND("DO_VERB_DOES_NOT_REQUIRE_RECEIPT" AS ?violation)
+    BIND(STR(?v) AS ?detail)
+  } UNION {
+    ?p a sap:Policy .
+    FILTER NOT EXISTS { ?p sap:doRequiresReceipt true }
+    BIND("POLICY_DO_RECEIPT_NOT_REQUIRED" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?r a sap:ReceiptRequirement .
+    FILTER NOT EXISTS { ?r sap:requiresSeat ?s . ?s a sap:Seat }
+    BIND("REQUIREMENT_WITHOUT_SEAT" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

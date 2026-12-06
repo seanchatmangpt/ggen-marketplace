@@ -1,0 +1,48 @@
+# MESSAGE: exactly four ExecutiveDeadlineRoutes; each has an xsd:date deadline equal to the pinned
+# date (R1 2027-01-11 with backstop 2027-12-31, R2 2027-01-12, R3 2027-12-11, R4 2027-12-11) and a
+# target pack IRI (urn:fmam:pack:...). The COUNT sub-select always yields a row, so an empty route
+# table fires ROUTE_COUNT_NOT_4 (anti-vacuity). Any row is a refusal.
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema: <https://schema.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX rv: <urn:fmam:pack:revops-aleph-2027-pack:>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { ?r skos:inScheme rv:route-table } }
+    FILTER(?n != 4)
+    BIND("ROUTE_COUNT_NOT_4" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?r skos:inScheme rv:route-table .
+    FILTER NOT EXISTS { ?r schema:endDate ?d }
+    BIND("ROUTE_DEADLINE_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r skos:inScheme rv:route-table ; schema:endDate ?d .
+    FILTER(DATATYPE(?d) != xsd:date)
+    BIND("ROUTE_DEADLINE_NOT_XSD_DATE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r skos:inScheme rv:route-table .
+    FILTER NOT EXISTS {
+      ?r dcterms:references ?t .
+      FILTER(isIRI(?t) && STRSTARTS(STR(?t), "urn:fmam:pack:"))
+    }
+    BIND("ROUTE_TARGET_PACK_IRI_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r skos:inScheme rv:route-table ; dcterms:identifier ?id ; schema:endDate ?d .
+    VALUES (?id ?exp) { ("R1" "2027-01-11") ("R2" "2027-01-12") ("R3" "2027-12-11") ("R4" "2027-12-11") }
+    FILTER(STR(?d) != ?exp)
+    BIND("ROUTE_DEADLINE_MISMATCH" AS ?violation)
+    BIND(CONCAT(?id, " ", STR(?d)) AS ?detail)
+  } UNION {
+    rv:route-R1 a skos:Concept .
+    FILTER NOT EXISTS { rv:route-R1 schema:validThrough ?b . FILTER(STR(?b) = "2027-12-31") }
+    BIND("R1_SAP_ECC_BACKSTOP_MISSING" AS ?violation)
+    BIND("R1" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

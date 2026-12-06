@@ -1,0 +1,20 @@
+# MESSAGE: every GeneratorIdentity carries at least one sdc:syncArgs literal, and every syncArgs
+# literal starts with "sync run" (the Court base verb). Any row is a refusal. Policy-only graphs
+# with no identity yield no rows; non-vacuity is carried by the fail witnesses.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX sdc: <https://fmam.dev/ns/selfhost-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?g a sdc:GeneratorIdentity .
+    FILTER NOT EXISTS { ?g sdc:syncArgs ?a }
+    BIND("IDENTITY_NO_SYNC_ARGS" AS ?violation)
+    BIND(STR(?g) AS ?detail)
+  } UNION {
+    ?g a sdc:GeneratorIdentity ; sdc:syncArgs ?a .
+    FILTER(!REGEX(STR(?a), "^sync run( [^ ]+)*$"))
+    BIND("IDENTITY_SYNC_ARGS_NOT_SYNC_RUN" AS ?violation)
+    BIND(CONCAT(STR(?g), " ", STR(?a)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

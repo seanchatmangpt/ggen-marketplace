@@ -1,0 +1,101 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sap: <https://fmam.dev/ns/seat-approval#> .
+@prefix : <https://fmam.dev/ns/seat-approval/data#> .
+
+# Seat AS-01 dual-key approval for DO-class actions.
+# Provenance: /Users/sac/fmam/crates/fmam-gaps/src/passkey.rs (Seat typestate, replay set in
+# RecoveryVault::break_glass, refusal order) and /Users/sac/fmam/crates/fmam-abi/src/lib.rs
+# (RefusalCode values). Action classification is authored here (derived), see README.
+
+sap:VerbClass rdf:type rdfs:Class ; rdfs:label "Verb class (SELECT, CONSTRUCT, DO)" .
+sap:Action rdf:type rdfs:Class ; rdfs:label "Governed action" .
+sap:Policy rdf:type rdfs:Class ; rdfs:label "Approval policy" .
+sap:Seat rdf:type rdfs:Class ; rdfs:label "Seat (AS-01) with two distinct hardware authenticators" .
+sap:ApprovalRequest rdf:type rdfs:Class ; rdfs:label "Approval request: action + nonce" .
+sap:ApprovalReceipt rdf:type rdfs:Class ; rdfs:label "Approval receipt: seat id, assertion digest, replay state" .
+sap:ReceiptRequirement rdf:type rdfs:Class ; rdfs:label "Receipt requirement gating a DO action" .
+sap:ReceiptField rdf:type rdfs:Class ; rdfs:label "Required field of an approval receipt" .
+sap:RefusalCode rdf:type rdfs:Class ; rdfs:label "Typed refusal (fmam-abi RefusalCode)" .
+
+# ---- verb classes -------------------------------------------------------------------------
+:verbSelect a sap:VerbClass ; sap:verbName "SELECT" ; sap:actuates false ; sap:requiresReceipt false .
+:verbConstruct a sap:VerbClass ; sap:verbName "CONSTRUCT" ; sap:actuates false ; sap:requiresReceipt false .
+:verbDo a sap:VerbClass ; sap:verbName "DO" ; sap:actuates true ; sap:requiresReceipt true .
+
+# ---- policy: DO requires a receipt; SELECT / CONSTRUCT never actuate -----------------------
+:policy a sap:Policy ; sap:policyId "AS-01-POLICY" ;
+    sap:doRequiresReceipt true ;
+    sap:selectActuates false ;
+    sap:constructActuates false .
+
+# ---- seat (passkey.rs: Seat<Empty> -> Seat<PrimaryEnrolled> -> Seat<Active>) ---------------
+:seatAS01 a sap:Seat ; sap:seatId "AS-01" ;
+    sap:primaryAuthenticator "primary_hw" ;
+    sap:backupAuthenticator "backup_hw" ;
+    sap:authenticatorKind "HardwareFido2Prf" .
+
+# ---- receipt field schema -----------------------------------------------------------------
+:fieldSeatId a sap:ReceiptField ; sap:fieldName "seatId" ; sap:required true .
+:fieldDigest a sap:ReceiptField ; sap:fieldName "assertionDigest" ; sap:required true .
+:fieldNonce a sap:ReceiptField ; sap:fieldName "nonce" ; sap:required true .
+:fieldAction a sap:ReceiptField ; sap:fieldName "action" ; sap:required true .
+# leaseNullifier: key of the burned set (passkey.rs Assertion.lease_nullifier, burned.contains :203).
+:fieldLeaseNullifier a sap:ReceiptField ; sap:fieldName "leaseNullifier" ; sap:required true .
+# credentialId: key of the revoked set (revocation is per enrolled slot, passkey.rs :76,:195,:212).
+:fieldCredentialId a sap:ReceiptField ; sap:fieldName "credentialId" ; sap:required true .
+
+# ---- refusal codes (values from fmam-abi RefusalCode) -------------------------------------
+:rcUnknownOp a sap:RefusalCode ; sap:key "UNKNOWN_OP" ; sap:code "0xE501" ;
+    sap:name "REFUSED_UNKNOWN_OP" ; sap:meaning "action id is not in the policy table" .
+:rcBadEnvelope a sap:RefusalCode ; sap:key "BAD_ENVELOPE" ; sap:code "0xE502" ;
+    sap:name "REFUSED_BAD_ENVELOPE" ; sap:meaning "request envelope or nonce malformed" .
+:rcWitnessInvalid a sap:RefusalCode ; sap:key "WITNESS_INVALID" ; sap:code "0xE503" ;
+    sap:name "REFUSED_WITNESS_INVALID" ; sap:meaning "approval receipt missing or not authentic" .
+:rcQuarantine a sap:RefusalCode ; sap:key "QUARANTINE" ; sap:code "0xE50A" ;
+    sap:name "REFUSED_QUARANTINE" ;
+    sap:meaning "quarantine offence: replayed nonce or digest, burned nullifier or revoked prf, or actuation outside DO class" ;
+    rdfs:comment "passkey.rs E50A sites (CODE_QUARANTINE): burned nullifier :203-204, revoked prf :212-213 (doc :199-200), cloud endpoint :272/:348-349, replayed resolution digest :340-342/:351-352. Actuation outside DO class has no passkey.rs site: it is a pack-authored policy check." .
+
+# ---- verifier check order (sap:stepOrder is the single authority; the generated verifier iterates it).
+# passkey.rs Seat::assert order is burned (:203) -> unknown nullifier (:206) -> slot (:209) -> revoked
+# (:212); this pack folds burned+revoked into one step ordered before seat_known (see its comment).
+sap:CheckStep rdf:type rdfs:Class ; rdfs:label "Ordered verifier check" .
+:chkUnknownAction a sap:CheckStep ; sap:stepName "unknown_action" ; sap:stepOrder 1 ; sap:refusesWith :rcUnknownOp .
+:chkNonceFormat a sap:CheckStep ; sap:stepName "nonce_format" ; sap:stepOrder 2 ; sap:refusesWith :rcBadEnvelope .
+:chkNonDoActuation a sap:CheckStep ; sap:stepName "non_do_actuation" ; sap:stepOrder 3 ; sap:refusesWith :rcQuarantine ;
+    rdfs:comment "Pack-authored: a SELECT or CONSTRUCT action requesting actuation is quarantined (E50A). Not read from passkey.rs; the nearest passkey.rs E50A policy offence is the cloud-endpoint request at :272/:348-349. Replay (:340-342/:351-352) is the separate replay_set step." .
+:chkReplay a sap:CheckStep ; sap:stepName "replay_set" ; sap:stepOrder 4 ; sap:refusesWith :rcQuarantine ;
+    rdfs:comment "passkey.rs:340-342 doc, :351-352 code: digest already in used set -> E50A." .
+:chkReceiptPresent a sap:CheckStep ; sap:stepName "receipt_present" ; sap:stepOrder 5 ; sap:refusesWith :rcWitnessInvalid .
+:chkBurnedOrRevoked a sap:CheckStep ; sap:stepName "burned_or_revoked" ; sap:stepOrder 6 ; sap:refusesWith :rcQuarantine ;
+    rdfs:comment "passkey.rs Seat<Active>::assert: burned lease nullifier -> E50A at :203-204 (receipt field leaseNullifier keys the burned set), revoked prf -> E50A at :212-213 (receipt field credentialId keys the revoked set; revocation is per slot, :76,:195). Ordered before seat_known. In passkey.rs the revoked test follows the nullifier and slot lookups (:206-211); revocation applies only to an enrolled slot, so for revoked-set members the order is observationally equal." .
+:chkSeatKnown a sap:CheckStep ; sap:stepName "seat_known" ; sap:stepOrder 7 ; sap:refusesWith :rcWitnessInvalid ;
+    rdfs:comment "passkey.rs:206-207 unknown lease nullifier -> E503 (and :209-211 missing slot -> E503). In this pack burned (and revoked) receipts are E50A and are caught by burned_or_revoked, which is ordered before this step." .
+:chkBinding a sap:CheckStep ; sap:stepName "receipt_binding" ; sap:stepOrder 8 ; sap:refusesWith :rcWitnessInvalid .
+:chkAssertion a sap:CheckStep ; sap:stepName "assertion_verify" ; sap:stepOrder 9 ; sap:refusesWith :rcWitnessInvalid ;
+    rdfs:comment "passkey.rs:215-216 prf commitment mismatch -> E503." .
+
+# ---- governed actions (opcode ids from fmam-abi FmamOp) -----------------------------------
+:actCoreRegistryLookup a sap:Action ; sap:actionId "core.registry_lookup" ; sap:opcode "0x0002" ;
+    sap:verbClass :verbSelect .
+:actDataDuckdbQuery a sap:Action ; sap:actionId "data.duckdb_query" ; sap:opcode "0x0201" ;
+    sap:verbClass :verbSelect .
+:actLogicGraphlawCall a sap:Action ; sap:actionId "logic.graphlaw_call" ; sap:opcode "0x0101" ;
+    sap:verbClass :verbSelect .
+:actPlanFerroplanStep a sap:Action ; sap:actionId "plan.ferroplan_step" ; sap:opcode "0x0301" ;
+    sap:verbClass :verbConstruct .
+:actOtpAshR2rmlObda a sap:Action ; sap:actionId "otp.ash_r2rml_obda" ; sap:opcode "0x0802" ;
+    sap:verbClass :verbConstruct .
+:actOtpSpawnActor a sap:Action ; sap:actionId "otp.spawn_actor" ; sap:opcode "0x0801" ;
+    sap:verbClass :verbDo ; sap:gatedBy :reqSeat .
+:actOtpAshPplanStep a sap:Action ; sap:actionId "otp.ash_pplan_step" ; sap:opcode "0x0803" ;
+    sap:verbClass :verbDo ; sap:gatedBy :reqSeat .
+:actCastleCourt a sap:Action ; sap:actionId "policy.castle_court_break_glass" ; sap:opcode "0x0701" ;
+    sap:verbClass :verbDo ; sap:gatedBy :reqSeat .
+
+# ---- receipt requirement (target of sap:gatedBy) ------------------------------------------
+:reqSeat a sap:ReceiptRequirement ; sap:requirementId "AS-01-REQUIREMENT" ;
+    sap:requiresSeat :seatAS01 ; sap:requiresReceiptField :fieldSeatId , :fieldDigest ,
+        :fieldNonce , :fieldAction , :fieldLeaseNullifier , :fieldCredentialId .

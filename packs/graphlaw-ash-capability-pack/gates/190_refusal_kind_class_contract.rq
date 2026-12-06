@@ -1,0 +1,19 @@
+# MESSAGE: every gac:VocabularyEntry of vocabulary "refusal_kinds" must have a gac:RefusalKindClass
+# whose gac:refusalKindName equals its vocabValue and which carries a non-empty gac:errorClass.
+# A registry with no refusal_kinds entries is not checked. Any row = a refusal kind whose error
+# class cannot be projected (it would otherwise be masked as :unknown).
+PREFIX gac: <http://seanchatmangpt.github.io/packs/graphlaw-ash-capability#>
+
+SELECT DISTINCT ?s ?missing WHERE {
+  ?s a gac:VocabularyEntry ;
+    gac:vocabOf "refusal_kinds" ;
+    gac:vocabValue ?kind .
+  BIND(gac:errorClass AS ?missing)
+  FILTER NOT EXISTS {
+    ?kc a gac:RefusalKindClass ;
+      gac:refusalKindName ?kind ;
+      gac:errorClass ?c .
+    FILTER(isLiteral(?c) && STR(?c) != "")
+  }
+}
+ORDER BY ?s ?missing

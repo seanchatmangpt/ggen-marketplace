@@ -1,0 +1,31 @@
+# MESSAGE: the four agent framework targets (mcp-server, langgraph, n8n, crewai) each exist,
+# and each carries an Adapter with a language, a name and an output path; no two adapters share
+# an output path. Any row is a refusal.
+PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    VALUES ?req { "mcp-server" "langgraph" "n8n" "crewai" }
+    FILTER NOT EXISTS { ?f a lmp:AgentFramework ; lmp:frameworkId ?req }
+    BIND("FRAMEWORK_MISSING" AS ?violation)
+    BIND(?req AS ?detail)
+  } UNION {
+    ?f a lmp:AgentFramework .
+    FILTER NOT EXISTS {
+      ?f lmp:hasAdapter ?a .
+      ?a a lmp:Adapter ;
+         lmp:adapterLanguage ?lang ;
+         lmp:adapterName ?an ;
+         lmp:outputPath ?path .
+    }
+    BIND("FRAMEWORK_WITHOUT_ADAPTER" AS ?violation)
+    BIND(STR(?f) AS ?detail)
+  } UNION {
+    ?a1 a lmp:Adapter ; lmp:outputPath ?path .
+    ?a2 a lmp:Adapter ; lmp:outputPath ?path .
+    FILTER(STR(?a1) < STR(?a2))
+    BIND("ADAPTER_OUTPUT_PATH_COLLISION" AS ?violation)
+    BIND(STR(?path) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

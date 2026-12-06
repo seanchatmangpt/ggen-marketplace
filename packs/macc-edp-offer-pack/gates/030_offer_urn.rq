@@ -1,0 +1,29 @@
+# MESSAGE: every PrivateOffer subject must be an IRI matching the fmam URN shape and equal its
+# odrl:uid. GAP (Rule C): offer_gate.rs / marketplace.rs enforce only a non-empty offer id and the
+# license URN constant urn:fmam:license:p28-sil:v3.0-universal; they define no offer-URN regex.
+# This regex is DERIVED from the two real URN families in-tree:
+#   urn:fmam:license:p28-sil:v3.0-universal
+#   urn:fmam:pack:revops-aleph-2027-pack:macc-edp-private-offer
+# Shape: urn:fmam: + lowercase namespace token(s) + one or more ":" segments of [a-z0-9.-].
+PREFIX meo:  <https://fmam.dev/ns/macc-edp-offer#>
+PREFIX odrl: <http://www.w3.org/ns/odrl/2/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?o a meo:PrivateOffer .
+    FILTER(!isIRI(?o) || !REGEX(STR(?o), "^urn:fmam:[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9][a-z0-9.-]*)+$"))
+    BIND("OFFER_URN_SHAPE_INVALID" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o odrl:uid ?u }
+    BIND("OFFER_UID_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; odrl:uid ?u .
+    FILTER(?u != ?o)
+    BIND("OFFER_UID_NOT_SUBJECT" AS ?violation)
+    BIND(STR(?u) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

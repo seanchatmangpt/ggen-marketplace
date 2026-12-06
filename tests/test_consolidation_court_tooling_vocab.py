@@ -29,6 +29,10 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import consolidation_court as cc  # noqa: E402
 
+if not cc.RDFLIB_AVAILABLE:
+    pytest.skip("rdflib missing: ci/requirements.txt pins rdflib==7.1.4",
+                allow_module_level=True)
+
 
 def _write_ttl(tmp_path: Path, name: str, text: str) -> Path:
     path = tmp_path / name
@@ -147,18 +151,22 @@ def test_real_ui_families_are_now_refuted_after_tooling_vocab_exclusion():
         "ui-deckgl": REPO_ROOT / "docs/jira/v26.8.19/families/ui-deckgl.toml",
         "ui-react-remotion": REPO_ROOT / "docs/jira/v26.8.19/families/ui-react-remotion.toml",
     }
+    missing = [n for n, p in families.items() if not p.is_file()]
+    if len(missing) == len(families):
+        pytest.skip(f"LOUD_SKIP (pytest skip): all family definitions missing: {missing}")
+
+    checked = 0
     for name, toml_path in families.items():
         if not toml_path.is_file():
-            pytest.skip(f"{name} family definition not present on disk")
-
-    for name, toml_path in families.items():
+            continue
         _family_name, _kernel_candidate, member_names = cc.load_family(toml_path)
         # The v26.8.19 registry is a historical record; members retired by the
         # 2026-10-01 consolidation/deletion wave (docs/jira/v26.9.30/
         # CONSOLIDATION-FRONTIER.md) are skipped rather than loaded.
         surviving = [m for m in member_names if (cc.PACKS / m).is_dir()]
         if not surviving:
-            pytest.skip(f"{name}: all historical members retired 2026-10-01")
+            continue
+        checked += 1
         members = [cc.load_member(member_name) for member_name in surviving]
         for i in range(len(members)):
             for j in range(i + 1, len(members)):
@@ -170,6 +178,9 @@ def test_real_ui_families_are_now_refuted_after_tooling_vocab_exclusion():
                     f"{members[i].name} and {members[j].name} after "
                     f"TOOLING_VOCAB_NAMESPACES exclusion, got {common}"
                 )
+
+    if checked == 0:
+        pytest.skip("LOUD_SKIP (pytest skip): no family has surviving packs under packs/ (retired 2026-10-01)")
 
 
 def test_tooling_vocab_namespaces_contains_the_ggen_create_namespace():

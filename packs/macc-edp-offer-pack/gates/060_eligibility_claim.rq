@@ -1,0 +1,29 @@
+# MESSAGE: commit-drawdown eligibility is an xsd:boolean claim verified by the marketplace, never
+# by this pack; a term end must be an xsd:dateTime. Any row is a refusal.
+PREFIX meo: <https://fmam.dev/ns/macc-edp-offer#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:commitDrawdownEligible ?e }
+    BIND("ELIGIBILITY_CLAIM_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:commitDrawdownEligible ?e .
+    FILTER(datatype(?e) != xsd:boolean)
+    BIND("ELIGIBILITY_CLAIM_NOT_BOOLEAN" AS ?violation)
+    BIND(STR(?e) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:eligibilityVerifiedBy "marketplace" }
+    BIND("ELIGIBILITY_NOT_MARKETPLACE_VERIFIED" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:termEnd ?t . FILTER(datatype(?t) = xsd:dateTime) }
+    BIND("TERM_END_MISSING_OR_UNTYPED" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

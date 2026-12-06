@@ -1,0 +1,52 @@
+# MESSAGE: the StrictJson airlock carries exactly one rule per kind (duplicate_keys, big_ints,
+# depth_cap, size_cap); big_ints, depth_cap and size_cap carry a positive limit within the
+# ceilings (2^53-1 magnitude, depth 64, 1,048,576 bytes); every rule names a refusal code.
+# Any row is a refusal.
+PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    VALUES ?req { "duplicate_keys" "big_ints" "depth_cap" "size_cap" }
+    FILTER NOT EXISTS { ?r a lmp:StrictJsonRule ; lmp:ruleKind ?req }
+    BIND("STRICTJSON_RULE_MISSING" AS ?violation)
+    BIND(?req AS ?detail)
+  } UNION {
+    ?r1 a lmp:StrictJsonRule ; lmp:ruleKind ?k .
+    ?r2 a lmp:StrictJsonRule ; lmp:ruleKind ?k .
+    FILTER(STR(?r1) < STR(?r2))
+    BIND("STRICTJSON_RULE_DUPLICATE" AS ?violation)
+    BIND(?k AS ?detail)
+  } UNION {
+    ?r a lmp:StrictJsonRule ; lmp:ruleKind ?k .
+    FILTER(?k IN ("big_ints", "depth_cap", "size_cap"))
+    FILTER NOT EXISTS { ?r lmp:limit ?l }
+    BIND("STRICTJSON_LIMIT_MISSING" AS ?violation)
+    BIND(?k AS ?detail)
+  } UNION {
+    ?r a lmp:StrictJsonRule ; lmp:ruleKind ?k ; lmp:limit ?l .
+    FILTER(?l <= 0)
+    BIND("STRICTJSON_LIMIT_NONPOSITIVE" AS ?violation)
+    BIND(?k AS ?detail)
+  } UNION {
+    ?r a lmp:StrictJsonRule ; lmp:ruleKind "depth_cap" ; lmp:limit ?l .
+    FILTER(?l > 64)
+    BIND("DEPTH_CAP_OVER_64" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  } UNION {
+    ?r a lmp:StrictJsonRule ; lmp:ruleKind "size_cap" ; lmp:limit ?l .
+    FILTER(?l > 1048576)
+    BIND("SIZE_CAP_OVER_1048576" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  } UNION {
+    ?r a lmp:StrictJsonRule ; lmp:ruleKind "big_ints" ; lmp:limit ?l .
+    FILTER(?l > 9007199254740991)
+    BIND("BIG_INT_LIMIT_OVER_2_53_MINUS_1" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  } UNION {
+    ?r a lmp:StrictJsonRule .
+    FILTER NOT EXISTS { ?r lmp:refusalCode ?c }
+    BIND("STRICTJSON_REFUSAL_CODE_MISSING" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

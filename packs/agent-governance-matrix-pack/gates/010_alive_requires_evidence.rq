@@ -1,0 +1,30 @@
+# MESSAGE: no cell is ALIVE without an Evidence IRI naming a runnable artifact (a file: IRI)
+# and an agm:witnessPattern literal (the test court matches it against a real line in the file).
+# The COUNT sub-select always yields a row, so an empty graph fires NO_CELLS (anti-vacuity).
+# Any row is a refusal.
+PREFIX agm: <https://fmam.dev/ns/agent-governance-matrix#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a agm:Cell } }
+    FILTER(?n = 0)
+    BIND("NO_CELLS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a agm:Cell ; agm:standing "ALIVE" .
+    FILTER NOT EXISTS { ?c agm:evidence ?e }
+    BIND("ALIVE_WITHOUT_EVIDENCE" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a agm:Cell ; agm:standing "ALIVE" ; agm:evidence ?e .
+    FILTER(!isIRI(?e) || !STRSTARTS(STR(?e), "file:///"))
+    BIND("ALIVE_EVIDENCE_NOT_FILE_IRI" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a agm:Cell ; agm:standing "ALIVE" .
+    FILTER NOT EXISTS { ?c agm:witnessPattern ?w }
+    BIND("ALIVE_WITHOUT_WITNESS_PATTERN" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -66,7 +66,9 @@ def all_gate_stems() -> list[str]:
 def witness_paths() -> list[Path]:
     paths = sorted((PACK / "witnesses").glob("*/*.ttl"))
     paths += sorted((PACK / "verify" / "fixtures").glob("*.ttl"))
-    return [p for p in paths if p != FAIL]  # the 180 fail witness is missing a row on purpose
+    # the 180 fail witness is missing a row on purpose; the graphlawex_* fixtures are
+    # consumer-target deltas (no ops), not registry witnesses
+    return [p for p in paths if p != FAIL and not p.name.startswith("graphlawex_")]
 
 
 def with_block(path: Path) -> Graph:

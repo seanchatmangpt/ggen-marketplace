@@ -1,0 +1,139 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix bt:   <https://fmam.dev/ns/biztalk-escape#> .
+
+# BizTalk Server 2016 escape overlay (end of support 2027-01-11). Artifacts and adapters are
+# airlock entry points: every inbound payload is size-capped and strictly parsed before any
+# further processing. targetConcept values are typed airlock entry names on the replacement
+# side (CANDIDATE, UNVERIFIED against a bound runtime). Phases: observe -> shadow -> cutover.
+
+bt:Artifact a rdfs:Class ; rdfs:label "BizTalk artifact (airlock entry point)" .
+bt:Adapter a rdfs:Class ; rdfs:label "BizTalk adapter (airlock entry point)" .
+
+# ---- Adapters (one per protocol kind) ----
+bt:ad_FILE a bt:Adapter ;
+    rdfs:label "FILE adapter" ;
+    bt:adapterKind "FILE" ;
+    bt:rustModule "adapter_file" ;
+    bt:strictParse true ;
+    bt:sizeCap 1048576 .
+
+bt:ad_FTP a bt:Adapter ;
+    rdfs:label "FTP adapter" ;
+    bt:adapterKind "FTP" ;
+    bt:rustModule "adapter_ftp" ;
+    bt:strictParse true ;
+    bt:sizeCap 1048576 .
+
+bt:ad_SFTP a bt:Adapter ;
+    rdfs:label "SFTP adapter" ;
+    bt:adapterKind "SFTP" ;
+    bt:rustModule "adapter_sftp" ;
+    bt:strictParse true ;
+    bt:sizeCap 1048576 .
+
+bt:ad_MLLP a bt:Adapter ;
+    rdfs:label "MLLP (HL7) adapter" ;
+    bt:adapterKind "MLLP" ;
+    bt:rustModule "adapter_mllp" ;
+    bt:strictParse true ;
+    bt:sizeCap 65536 .
+
+bt:ad_SQL a bt:Adapter ;
+    rdfs:label "SQL adapter" ;
+    bt:adapterKind "SQL" ;
+    bt:rustModule "adapter_sql" ;
+    bt:strictParse true ;
+    bt:sizeCap 262144 .
+
+bt:ad_WCF a bt:Adapter ;
+    rdfs:label "WCF adapter" ;
+    bt:adapterKind "WCF" ;
+    bt:rustModule "adapter_wcf" ;
+    bt:strictParse true ;
+    bt:sizeCap 524288 .
+
+bt:ad_AS2 a bt:Adapter ;
+    rdfs:label "AS2 adapter" ;
+    bt:adapterKind "AS2" ;
+    bt:rustModule "adapter_as2" ;
+    bt:strictParse true ;
+    bt:sizeCap 2097152 .
+
+bt:ad_EDIFACT a bt:Adapter ;
+    rdfs:label "EDIFACT adapter" ;
+    bt:adapterKind "EDIFACT" ;
+    bt:rustModule "adapter_edifact" ;
+    bt:strictParse true ;
+    bt:sizeCap 524288 .
+
+bt:ad_X12 a bt:Adapter ;
+    rdfs:label "X12 adapter" ;
+    bt:adapterKind "X12" ;
+    bt:rustModule "adapter_x12" ;
+    bt:strictParse true ;
+    bt:sizeCap 524288 .
+
+# ---- Artifacts ----
+bt:art_orch_OrderToCash a bt:Artifact ;
+    rdfs:label "OrderToCash orchestration (XLANG/s)" ;
+    bt:artifactKind "Orchestration" ;
+    bt:artifactName "OrderToCash" ;
+    bt:rustModule "orch_ordertocash" ;
+    bt:strictParse true ;
+    bt:sizeCap 262144 ;
+    bt:targetConcept "airlock:workflow/order-to-cash" ;
+    bt:phase "shadow" .
+
+bt:art_pipe_EdiReceive a bt:Artifact ;
+    rdfs:label "EdiReceive receive pipeline" ;
+    bt:artifactKind "Pipeline" ;
+    bt:artifactName "EdiReceive" ;
+    bt:rustModule "pipe_edireceive" ;
+    bt:strictParse true ;
+    bt:sizeCap 524288 ;
+    bt:targetConcept "airlock:ingest/edi-interchange" ;
+    bt:phase "observe" .
+
+bt:art_schema_Invoice a bt:Artifact ;
+    rdfs:label "Invoice schema (XSD)" ;
+    bt:artifactKind "Schema" ;
+    bt:artifactName "Invoice.xsd" ;
+    bt:rustModule "schema_invoice" ;
+    bt:strictParse true ;
+    bt:sizeCap 131072 ;
+    bt:targetConcept "airlock:schema/invoice" ;
+    bt:phase "observe" .
+
+bt:art_map_InvoiceToCanonical a bt:Artifact ;
+    rdfs:label "Invoice to canonical map (XSLT)" ;
+    bt:artifactKind "Map" ;
+    bt:artifactName "InvoiceToCanonical.xslt" ;
+    bt:rustModule "map_invoicetocanonical" ;
+    bt:strictParse true ;
+    bt:sizeCap 131072 ;
+    bt:targetConcept "airlock:transform/invoice-canonical" ;
+    bt:phase "shadow" .
+
+bt:art_rport_SftpInvoices a bt:Artifact ;
+    rdfs:label "SftpInvoices receive port" ;
+    bt:artifactKind "ReceivePort" ;
+    bt:artifactName "SftpInvoices" ;
+    bt:rustModule "rport_sftpinvoices" ;
+    bt:usesAdapter bt:ad_SFTP ;
+    bt:strictParse true ;
+    bt:sizeCap 1048576 ;
+    bt:targetConcept "airlock:ingest/invoice-file" ;
+    bt:phase "observe" .
+
+bt:art_sport_MllpAdt a bt:Artifact ;
+    rdfs:label "MllpAdt send port" ;
+    bt:artifactKind "SendPort" ;
+    bt:artifactName "MllpAdt" ;
+    bt:rustModule "sport_mllpadt" ;
+    bt:usesAdapter bt:ad_MLLP ;
+    bt:strictParse true ;
+    bt:sizeCap 65536 ;
+    bt:targetConcept "airlock:egress/adt-message" ;
+    bt:phase "cutover" .

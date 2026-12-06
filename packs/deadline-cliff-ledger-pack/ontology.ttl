@@ -1,0 +1,114 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix eda:  <https://ggen.dev/ns/eda#> .
+
+# Ledger of dated enterprise forcing deadlines for the RevOps router. Reuses the eda: clock
+# vocabulary (eda:Regulation, eda:regulation, eda:article, eda:needsLegalReview) from
+# eu-data-act-cra-clock-pack. Every date is a CLAIM: eda:verified defaults UNVERIFIED and the
+# owner verifies against vendor/statute text, then adds an eda:evidence IRI. eda:source values
+# are IRI placeholders (example.org/placeholder), to be replaced by the real vendor/statute IRI.
+# Days remaining are computed at runtime by scripts/days_remaining.mjs, never stored here.
+# Not legal advice.
+
+# ---------------------------------------------------------------- vocabulary
+
+eda:Regulation a rdfs:Class ; rdfs:label "Regulation" .
+eda:Deadline a rdfs:Class ; rdfs:label "Deadline" ;
+    rdfs:comment "A dated forcing event: a vendor end-of-life or a statutory applicability date." .
+
+eda:regulation a rdf:Property ; rdfs:range eda:Regulation .
+eda:article a rdf:Property ; rdfs:range xsd:string .
+eda:needsLegalReview a rdf:Property ; rdfs:range xsd:boolean .
+eda:celex a rdf:Property ; rdfs:domain eda:Regulation ; rdfs:range xsd:string .
+
+eda:deadlineId a rdf:Property ; rdfs:domain eda:Deadline ; rdfs:range xsd:string .
+eda:deadlineDate a rdf:Property ; rdfs:domain eda:Deadline ; rdfs:range xsd:date .
+eda:deadlineKind a rdf:Property ; rdfs:domain eda:Deadline ; rdfs:range xsd:string ;
+    rdfs:comment "vendor-eol | statute" .
+eda:vendor a rdf:Property ; rdfs:domain eda:Deadline ; rdfs:range xsd:string .
+eda:source a rdf:Property ; rdfs:domain eda:Deadline ;
+    rdfs:comment "IRI of the vendor lifecycle page or statute text; placeholder until verified." .
+eda:verified a rdf:Property ; rdfs:domain eda:Deadline ; rdfs:range xsd:string ;
+    rdfs:comment "Closed standing vocabulary: ALIVE|PARTIAL_ALIVE|PASS|BLOCKED|UNVERIFIED|PARTIAL." .
+eda:evidence a rdf:Property ; rdfs:domain eda:Deadline ;
+    rdfs:comment "Evidence IRI; required for any verified standing other than UNVERIFIED." .
+
+# ---------------------------------------------------------------- regulations (shared with clock pack)
+
+eda:DataAct a eda:Regulation ;
+    rdfs:label "EU Data Act (Regulation (EU) 2023/2854)" ;
+    eda:celex "32023R2854" .
+
+eda:CRA a eda:Regulation ;
+    rdfs:label "Cyber Resilience Act (Regulation (EU) 2024/2847)" ;
+    eda:celex "32024R2847" .
+
+# ---------------------------------------------------------------- deadlines
+
+eda:DL-BIZTALK-2016-EOL a eda:Deadline ;
+    eda:deadlineId "DL-BIZTALK-2016-EOL" ;
+    rdfs:label "Microsoft BizTalk Server 2016 end of support" ;
+    eda:deadlineKind "vendor-eol" ; eda:vendor "Microsoft" ;
+    eda:deadlineDate "2027-01-11"^^xsd:date ;
+    eda:source <https://example.org/placeholder/source/biztalk-2016-eol> ;
+    rdfs:comment "UNVERIFIED: check the Microsoft lifecycle page for BizTalk Server 2016 before relying on this date." ;
+    eda:verified "UNVERIFIED" .
+
+eda:DL-EU-DATA-ACT-SWITCHING a eda:Deadline ;
+    eda:deadlineId "DL-EU-DATA-ACT-SWITCHING" ;
+    rdfs:label "EU Data Act cloud switching: switching charges end (Art. 29(1))" ;
+    eda:deadlineKind "statute" ;
+    eda:regulation eda:DataAct ; eda:article "Art. 29(1)" ; eda:needsLegalReview true ;
+    eda:deadlineDate "2027-01-12"^^xsd:date ;
+    eda:source <https://example.org/placeholder/source/eu-data-act-art-29> ;
+    eda:verified "UNVERIFIED" .
+
+eda:DL-EU-CRA-REPORTING a eda:Deadline ;
+    eda:deadlineId "DL-EU-CRA-REPORTING" ;
+    rdfs:label "EU CRA vulnerability and incident reporting obligations apply (Art. 14)" ;
+    eda:deadlineKind "statute" ;
+    eda:regulation eda:CRA ; eda:article "Art. 14" ; eda:needsLegalReview true ;
+    eda:deadlineDate "2026-09-11"^^xsd:date ;
+    eda:source <https://example.org/placeholder/source/eu-cra-art-14> ;
+    eda:verified "UNVERIFIED" .
+
+eda:DL-EU-CRA-CE-MARKING a eda:Deadline ;
+    eda:deadlineId "DL-EU-CRA-CE-MARKING" ;
+    rdfs:label "EU CRA CE marking and main obligations apply" ;
+    eda:deadlineKind "statute" ;
+    eda:regulation eda:CRA ; eda:article "Art. 71" ; eda:needsLegalReview true ;
+    eda:deadlineDate "2027-12-11"^^xsd:date ;
+    eda:source <https://example.org/placeholder/source/eu-cra-art-71> ;
+    eda:verified "UNVERIFIED" .
+
+eda:DL-SAP-ECC-MAINSTREAM-END a eda:Deadline ;
+    eda:deadlineId "DL-SAP-ECC-MAINSTREAM-END" ;
+    rdfs:label "SAP ECC mainstream maintenance end" ;
+    eda:deadlineKind "vendor-eol" ; eda:vendor "SAP" ;
+    eda:deadlineDate "2027-12-31"^^xsd:date ;
+    eda:source <https://example.org/placeholder/source/sap-ecc-mainstream-maintenance> ;
+    eda:verified "UNVERIFIED" .
+
+eda:DL-SAP-SMP32-WORKMANAGER-END a eda:Deadline ;
+    eda:deadlineId "DL-SAP-SMP32-WORKMANAGER-END" ;
+    rdfs:label "SAP Mobile Platform 3.2 / Work Manager end of maintenance" ;
+    eda:deadlineKind "vendor-eol" ; eda:vendor "SAP" ;
+    eda:deadlineDate "2026-12-31"^^xsd:date ;
+    eda:source <https://example.org/placeholder/source/sap-smp-3-2-work-manager> ;
+    eda:verified "UNVERIFIED" .
+
+# ---------------------------------------------------------------- SHACL shape
+
+eda:DeadlineShape a sh:NodeShape ;
+    sh:targetClass eda:Deadline ;
+    sh:property [ sh:path eda:deadlineId ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:deadlineDate ; sh:datatype xsd:date ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:deadlineKind ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "vendor-eol" "statute" ) ] ,
+                [ sh:path eda:source ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path eda:verified ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "ALIVE" "PARTIAL_ALIVE" "PASS" "BLOCKED" "UNVERIFIED" "PARTIAL" ) ] ,
+                [ sh:path eda:evidence ; sh:nodeKind sh:IRI ] ,
+                [ sh:path eda:regulation ; sh:class eda:Regulation ; sh:maxCount 1 ] .

@@ -1,0 +1,42 @@
+# MESSAGE: chunk count math. Every FramePlan and every Transfer must record
+# chunkCount = ceil(byteSize / payloadPerChunk); every FramePlan repair count must equal
+# ceil(chunkCount * fountainOverheadPct / 100). Empty FramePlan family fires
+# FRAME_PLAN_COUNT_LT_1 (anti-vacuity). Any row is a refusal.
+PREFIX aqr: <https://fmam.dev/ns/airgap-qr-relay#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?p) AS ?n) WHERE { ?p a aqr:FramePlan } }
+    FILTER(?n < 1)
+    BIND("FRAME_PLAN_COUNT_LT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?p a aqr:FramePlan .
+    FILTER NOT EXISTS {
+      ?p aqr:planFrame ?f ; aqr:planProfile ?pr ; aqr:planChunkCount ?c ; aqr:planRepairChunks ?r .
+    }
+    BIND("FRAME_PLAN_INCOMPLETE" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aqr:FramePlan ; aqr:planFrame ?f ; aqr:planProfile ?pr ; aqr:planChunkCount ?c .
+    ?f aqr:byteSize ?s .
+    ?pr aqr:payloadPerChunk ?ppc .
+    FILTER(?c != CEIL(?s / ?ppc))
+    BIND("PLAN_CHUNK_COUNT_MISMATCH" AS ?violation)
+    BIND(CONCAT(STR(?p), " declared=", STR(?c), " expected=", STR(CEIL(?s / ?ppc))) AS ?detail)
+  } UNION {
+    ?p a aqr:FramePlan ; aqr:planProfile ?pr ; aqr:planChunkCount ?c ; aqr:planRepairChunks ?r .
+    ?pr aqr:fountainOverheadPct ?pct .
+    FILTER(?r != CEIL(?c * ?pct / 100))
+    BIND("PLAN_REPAIR_COUNT_MISMATCH" AS ?violation)
+    BIND(CONCAT(STR(?p), " declared=", STR(?r), " expected=", STR(CEIL(?c * ?pct / 100))) AS ?detail)
+  } UNION {
+    ?t a aqr:Transfer ; aqr:transferOf ?f ; aqr:usesProfile ?pr ; aqr:chunkCount ?c .
+    ?f aqr:byteSize ?s .
+    ?pr aqr:payloadPerChunk ?ppc .
+    FILTER(?c != CEIL(?s / ?ppc))
+    BIND("TRANSFER_CHUNK_COUNT_MISMATCH" AS ?violation)
+    BIND(CONCAT(STR(?t), " declared=", STR(?c), " expected=", STR(CEIL(?s / ?ppc))) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

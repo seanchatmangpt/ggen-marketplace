@@ -40,6 +40,16 @@ first, then the workflow module is generated with Igniter's AST helpers.
     options = igniter.args.options
     name = igniter.args.positional[:workflow]
 
+    try do
+      dispatch(igniter, name, options)
+    rescue
+      e in ArgumentError ->
+        Igniter.add_issue(igniter, Exception.message(e))
+    end
+    |> with_goal_warning(options)
+  end
+
+  defp dispatch(igniter, name, options) do
     cond do
       is_nil(name) ->
         Igniter.add_issue(igniter, "a workflow name is required (mix ash_pplan.gen.workflow NAME ...)")
@@ -56,7 +66,6 @@ first, then the workflow module is generated with Igniter's AST helpers.
       true ->
         scaffold(igniter, name, options)
     end
-    |> with_goal_warning(options)
   end
 
   # Scaffold mode: generate the workflow module (a Model literal plus a provider
@@ -95,7 +104,7 @@ first, then the workflow module is generated with Igniter's AST helpers.
         |> Igniter.update_file(path, fn source ->
           content = Rewrite.Source.get(source, :content)
           tree = Sourceror.parse_string!(content)
-          modified = modify_tree!(tree, String.to_atom(provider))
+          modified = modify_tree!(tree, provider_atom!(provider))
           Rewrite.Source.update(source, :content, Sourceror.to_string(modified))
         end)
 
@@ -250,8 +259,24 @@ first, then the workflow module is generated with Igniter's AST helpers.
     csv
     |> to_string()
     |> String.split(",", trim: true)
-    |> Enum.map(&String.to_atom(String.trim(&1)))
+    |> Enum.map(&provider_atom!(String.trim(&1)))
     |> Enum.uniq()
+  end
+
+  # CLI provider names are parsed as binaries and validated against a closed
+  # identifier shape (\A...\z, not ^...$: `$` also matches before a trailing
+  # newline). Failure raises ArgumentError carrying a typed REFUSED message;
+  # igniter/1 converts it to an Igniter issue.
+  defp provider_atom!(name) when is_binary(name) do
+    unless Regex.match?(~r/\A[a-z][a-z0-9_]{0,63}\z/, name) do
+      raise ArgumentError, "REFUSED(PROVIDER_NAME_INVALID): #{inspect(name)} must match \\A[a-z][a-z0-9_]{0,63}\\z"
+    end
+
+    # String.to_atom/1 is safe here ONLY because validation has already run: the
+    # input is bounded to <=64 chars of [a-z0-9_], and this runs in a
+    # short-lived Mix task. A NEW provider (`--add-provider newname`) has no
+    # loaded atom, so String.to_existing_atom/1 would always refuse it.
+    String.to_atom(name)
   end
 
 

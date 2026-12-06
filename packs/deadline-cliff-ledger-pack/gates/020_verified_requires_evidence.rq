@@ -1,0 +1,20 @@
+# MESSAGE: REFUSED_VERIFIED_WITHOUT_EVIDENCE. eda:verified must be one of the closed standing
+# vocabulary; any value other than UNVERIFIED requires an IRI-valued eda:evidence.
+PREFIX eda: <https://ggen.dev/ns/eda#>
+SELECT ?deadline ?verified ?reason WHERE {
+  {
+    ?deadline a eda:Deadline .
+    FILTER NOT EXISTS { ?deadline eda:verified ?v }
+    BIND("missing-verified" AS ?reason)
+  } UNION {
+    ?deadline a eda:Deadline ; eda:verified ?verified .
+    FILTER(STR(?verified) NOT IN ("ALIVE", "PARTIAL_ALIVE", "PASS", "BLOCKED", "UNVERIFIED", "PARTIAL"))
+    BIND("outside-closed-vocabulary" AS ?reason)
+  } UNION {
+    ?deadline a eda:Deadline ; eda:verified ?verified .
+    FILTER(STR(?verified) != "UNVERIFIED")
+    FILTER NOT EXISTS { ?deadline eda:evidence ?e . FILTER(isIRI(?e)) }
+    BIND("verified-without-evidence-iri" AS ?reason)
+  }
+}
+ORDER BY ?deadline ?reason

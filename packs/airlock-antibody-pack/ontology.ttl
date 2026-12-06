@@ -1,0 +1,87 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ab: <https://fmam.dev/ns/airlock-antibody#> .
+
+# Source of truth for airlock antibody rules. A HostileProbeCluster carries a shape signature
+# (a regular expression over the lowercase hex of a payload) and one sample hex that must match
+# it. An AntibodyRule is the SHACL prefilter derived from one cluster. The falsifiedAgainstValid
+# and falsePositives values are authored claims; the manufactured harness runners/falsify_rules.py
+# is the court that re-measures them against a real valid corpus directory.
+
+# ---------------------------------------------------------------- classes
+ab:HostileProbeCluster a rdfs:Class ; rdfs:label "HostileProbeCluster" ;
+    rdfs:comment "A cluster of hostile airlock probes sharing one payload shape." .
+ab:AntibodyRule a rdfs:Class ; rdfs:label "AntibodyRule" ;
+    rdfs:comment "A SHACL prefilter of at most 1024 bytes derived from one cluster." .
+ab:BroadcastRing a rdfs:Class ; rdfs:label "BroadcastRing" ;
+    rdfs:comment "A ring of airlock nodes that receive admitted antibody rules." .
+ab:RingNode a rdfs:Class ; rdfs:label "RingNode" ;
+    rdfs:comment "One member of a broadcast ring." .
+ab:Policy a rdfs:Class ; rdfs:label "Policy" ;
+    rdfs:comment "Singleton: the rule size cap." .
+
+# ---------------------------------------------------------------- properties
+ab:clusterId a rdf:Property ; rdfs:comment "Stable cluster identifier." .
+ab:shapeSignature a rdf:Property ; rdfs:comment "Regex over the lowercase hex encoding of a payload." .
+ab:sampleHex a rdf:Property ; rdfs:comment "Lowercase hex of one hostile sample; must match the cluster signature." .
+ab:ruleId a rdf:Property ; rdfs:comment "Stable rule identifier." .
+ab:forCluster a rdf:Property ; rdfs:comment "The HostileProbeCluster a rule is derived from." .
+ab:ruleSizeBytes a rdf:Property ; rdfs:range xsd:integer ;
+    rdfs:comment "Declared size ceiling of the rule segment in bytes; the harness enforces actual <= declared <= 1024." .
+ab:falsifiedAgainstValid a rdf:Property ; rdfs:range xsd:integer ;
+    rdfs:comment "Count of valid corpus files the rule was run against; harness refuses a claim above the real corpus size." .
+ab:falsePositives a rdf:Property ; rdfs:range xsd:integer ;
+    rdfs:comment "Count of valid corpus files the rule matched; must be 0." .
+ab:ruleSizeCap a rdf:Property ; rdfs:range xsd:integer .
+ab:nearMissHex a rdf:Property ;
+    rdfs:comment "Lowercase hex of a valid near-miss payload appended to every falsification run." .
+ab:ringId a rdf:Property .
+ab:ringMember a rdf:Property ; rdfs:comment "RingNode belonging to the ring." .
+ab:nodeName a rdf:Property .
+ab:nodeOrder a rdf:Property ; rdfs:range xsd:integer .
+ab:broadcastsRule a rdf:Property ; rdfs:comment "AntibodyRule the ring distributes." .
+
+# ---------------------------------------------------------------- policy
+ab:policy a ab:Policy ; ab:ruleSizeCap 1024 ;
+    # Valid near-miss payloads the harness adds to every corpus run (binary, not authorable as a
+    # text file under corpus/valid/). This one is 17 bytes: 0x0f, 15 x 0xff, 0xf0. Its hex holds
+    # 32 contiguous f nibbles that are NOT byte aligned, so an unanchored (ff){16,}
+    # false-positives on it while the byte-aligned signature does not. The harness checks the
+    # literal is even-length lowercase hex and counts it in the corpus.
+    ab:nearMissHex "0ffffffffffffffffffffffffffffffff0" .
+
+# ---------------------------------------------------------------- clusters
+ab:cluster_magic_marker a ab:HostileProbeCluster ;
+    ab:clusterId "magic-marker" ;
+    ab:shapeSignature "^9f1ac402[0-9a-f]{0,64}deadbeef" ;
+    ab:sampleHex "9f1ac40200000000deadbeef00" .
+
+ab:cluster_ff_run a ab:HostileProbeCluster ;
+    ab:clusterId "ff-run" ;
+    ab:shapeSignature "^(?:[0-9a-f]{2})*?(ff){16,}" ;
+    ab:sampleHex "ffffffffffffffffffffffffffffffff" .
+
+# ---------------------------------------------------------------- rules
+ab:rule_magic_marker a ab:AntibodyRule ;
+    ab:ruleId "AB-001" ;
+    ab:forCluster ab:cluster_magic_marker ;
+    ab:ruleSizeBytes 512 ;
+    ab:falsifiedAgainstValid 2 ;
+    ab:falsePositives 0 .
+
+ab:rule_ff_run a ab:AntibodyRule ;
+    ab:ruleId "AB-002" ;
+    ab:forCluster ab:cluster_ff_run ;
+    ab:ruleSizeBytes 512 ;
+    ab:falsifiedAgainstValid 2 ;
+    ab:falsePositives 0 .
+
+# ---------------------------------------------------------------- ring
+ab:ring_primary a ab:BroadcastRing ;
+    ab:ringId "primary" ;
+    ab:ringMember ab:node_edge_a, ab:node_edge_b ;
+    ab:broadcastsRule ab:rule_magic_marker, ab:rule_ff_run .
+
+ab:node_edge_a a ab:RingNode ; ab:nodeName "edge-a" ; ab:nodeOrder 1 .
+ab:node_edge_b a ab:RingNode ; ab:nodeName "edge-b" ; ab:nodeOrder 2 .

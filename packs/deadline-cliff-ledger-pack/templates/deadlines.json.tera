@@ -1,0 +1,39 @@
+---
+to: "docs/deadlines.json"
+force: true
+sparql:
+  deadlines: |
+    PREFIX eda:  <https://ggen.dev/ns/eda#>
+    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+    SELECT ?id ?label ?kind ?date ?source ?verified ?evidence ?celex ?article ?review WHERE {
+      ?d a eda:Deadline ;
+         eda:deadlineId ?idLit ;
+         rdfs:label ?labelLit ;
+         eda:deadlineKind ?kindLit ;
+         eda:deadlineDate ?dateLit ;
+         eda:source ?srcIri ;
+         eda:verified ?verifiedLit .
+      OPTIONAL { ?d eda:evidence ?evIri }
+      OPTIONAL { ?d eda:regulation ?reg . ?reg eda:celex ?celexLit }
+      OPTIONAL { ?d eda:article ?articleLit }
+      OPTIONAL { ?d eda:needsLegalReview ?r }
+      BIND(STR(?idLit) AS ?id)
+      BIND(STR(?labelLit) AS ?label)
+      BIND(STR(?kindLit) AS ?kind)
+      BIND(STR(?dateLit) AS ?date)
+      BIND(STR(?srcIri) AS ?source)
+      BIND(STR(?verifiedLit) AS ?verified)
+      BIND(COALESCE(STR(?evIri), "") AS ?evidence)
+      BIND(COALESCE(STR(?celexLit), "") AS ?celex)
+      BIND(COALESCE(STR(?articleLit), "") AS ?article)
+      BIND(COALESCE(STR(?r), "false") AS ?review)
+    }
+    ORDER BY ?date ?id
+---
+{
+  "schema": "deadline-cliff-ledger-pack/deadlines/1",
+  "note": "days_remaining is computed at runtime by scripts/days_remaining.mjs; dates are claims until verified",
+  "deadlines": [
+{% for row in deadlines %}    {"id": "{{ row.id }}", "label": "{{ row.label }}", "kind": "{{ row.kind }}", "date": "{{ row.date }}", "source": "{{ row.source }}", "verified": "{{ row.verified }}", "evidence": "{{ row.evidence | default(value="") }}", "celex": "{{ row.celex | default(value="") }}", "article": "{{ row.article | default(value="") }}", "needs_legal_review": {% if row.review == "true" %}true{% else %}false{% endif %}}{% if not loop.last %},{% endif %}
+{% endfor %}  ]
+}

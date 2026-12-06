@@ -1,0 +1,37 @@
+# MESSAGE: envKey and envValue are paired on every mut:Mutant: a mutant carrying one carries exactly one of each, both non-empty (the manufactured registry emits env as one {key: value} pair). Any row is a refusal.
+# Anti-vacuity: an empty Mutant family fires NO_MUTANTS.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?m a mut:Mutant ; mut:envKey ?k .
+    FILTER NOT EXISTS { ?m mut:envValue ?v }
+    BIND("ENV_KEY_WITHOUT_VALUE" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant ; mut:envValue ?v .
+    FILTER NOT EXISTS { ?m mut:envKey ?k }
+    BIND("ENV_VALUE_WITHOUT_KEY" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant ; mut:envKey ?k .
+    FILTER(STRLEN(STR(?k)) = 0)
+    BIND("ENV_KEY_EMPTY" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    { SELECT ?m (COUNT(DISTINCT ?k) AS ?kn) (COUNT(DISTINCT ?v) AS ?vn) WHERE {
+        ?m a mut:Mutant .
+        OPTIONAL { ?m mut:envKey ?k }
+        OPTIONAL { ?m mut:envValue ?v }
+      } GROUP BY ?m }
+    FILTER(?kn > 1 || ?vn > 1)
+    BIND("ENV_MULTIPLE" AS ?violation)
+    BIND(CONCAT(STR(?m), " keys=", STR(?kn), " values=", STR(?vn)) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mut:Mutant } }
+    FILTER(?n = 0)
+    BIND("NO_MUTANTS" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

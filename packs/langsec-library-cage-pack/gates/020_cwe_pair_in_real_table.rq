@@ -1,0 +1,28 @@
+# MESSAGE: every CweBit (bitIndex, cweId) pair is a row of the real CWE_BIT_TABLE in
+# fmam-abi cve_unlock.rs (bits 10..31 reserved). Zero CweBit nodes fires NO_CWE_BITS.
+PREFIX lsl: <https://fmam.dev/ns/langsec-library-cage#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?b) AS ?n) WHERE { ?b a lsl:CweBit } }
+    FILTER(?n = 0)
+    BIND("NO_CWE_BITS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?b a lsl:CweBit .
+    FILTER NOT EXISTS { ?b lsl:bitIndex ?i . ?b lsl:cweId ?c }
+    BIND("CWE_BIT_INCOMPLETE" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  } UNION {
+    ?b a lsl:CweBit ; lsl:bitIndex ?i ; lsl:cweId ?c .
+    FILTER(!(
+      (?i = 0 && ?c = 79) || (?i = 1 && ?c = 78) || (?i = 2 && ?c = 89) ||
+      (?i = 3 && ?c = 22) || (?i = 4 && ?c = 352) || (?i = 5 && ?c = 434) ||
+      (?i = 6 && ?c = 502) || (?i = 7 && ?c = 915) || (?i = 8 && ?c = 94) ||
+      (?i = 9 && ?c = 200)
+    ))
+    BIND("CWE_PAIR_NOT_IN_REAL_TABLE" AS ?violation)
+    BIND(CONCAT(STR(?i), ":", STR(?c)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

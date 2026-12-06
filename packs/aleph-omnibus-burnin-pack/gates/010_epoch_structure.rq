@@ -1,0 +1,61 @@
+# MESSAGE: burn-in epochs must be exactly 8, contiguous from hour 0, summing to 96 h.
+# Violation polarity: any row refuses. The COUNT/SUM sub-selects always yield one row,
+# so an empty epoch family still fires EPOCH_COUNT_NOT_8 (anti-vacuity branch).
+PREFIX bio: <https://fmam.dev/ns/aleph-omnibus-burnin#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?e) AS ?n) WHERE { ?e a bio:Epoch } }
+    FILTER(?n != 8)
+    BIND("EPOCH_COUNT_NOT_8" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    { SELECT (SUM(?len) AS ?total) WHERE {
+        ?e a bio:Epoch ; bio:startHour ?s ; bio:endHour ?f .
+        BIND(?f - ?s AS ?len)
+    } }
+    FILTER(!BOUND(?total) || ?total != 96)
+    BIND("EPOCH_HOURS_NOT_96" AS ?violation)
+    BIND(STR(?total) AS ?detail)
+  } UNION {
+    ?e a bio:Epoch ; bio:index ?i ; bio:startHour ?s ; bio:endHour ?f .
+    FILTER(?f <= ?s)
+    BIND("EPOCH_NON_POSITIVE_DURATION" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    ?e a bio:Epoch ; bio:index ?i ; bio:startHour ?s .
+    FILTER(?i = 0 && ?s != 0)
+    BIND("EPOCH_0_NOT_AT_HOUR_0" AS ?violation)
+    BIND(STR(?s) AS ?detail)
+  } UNION {
+    ?e a bio:Epoch ; bio:index ?i ; bio:startHour ?s .
+    FILTER(?i > 0)
+    FILTER NOT EXISTS {
+      ?p a bio:Epoch ; bio:index ?pi ; bio:endHour ?s .
+      FILTER(?pi = ?i - 1)
+    }
+    BIND("EPOCH_GAP_OR_OVERLAP" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    # Cross-check: the declared burn-in duration must equal the epoch sum.
+    ?b a bio:BurnIn ; bio:hours ?h .
+    { SELECT (SUM(?len2) AS ?sum2) WHERE {
+        ?e2 a bio:Epoch ; bio:startHour ?s2 ; bio:endHour ?f2 .
+        BIND(?f2 - ?s2 AS ?len2)
+    } }
+    FILTER(!BOUND(?sum2) || ?sum2 != ?h)
+    BIND("EPOCH_SUM_NOT_BURNIN_HOURS" AS ?violation)
+    BIND(CONCAT(STR(?h), " vs ", STR(?sum2)) AS ?detail)
+  } UNION {
+    # Anti-vacuity: exactly one BurnIn declaring bio:hours 96 must exist.
+    { SELECT (COUNT(DISTINCT ?b3) AS ?nb) WHERE {
+        ?b3 a bio:BurnIn ; bio:hours ?h3 .
+        FILTER(?h3 = 96)
+    } }
+    FILTER(?nb != 1)
+    BIND("BURNIN_NOT_ONE_WITH_96_HOURS" AS ?violation)
+    BIND(STR(?nb) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

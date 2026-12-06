@@ -1,0 +1,28 @@
+# MESSAGE: every DO tool declares requiresSeatApproval true, and exactly one ActuationControl
+# binds the DO verb to a Seat AS-01 passkey approval. A control that is missing, duplicated,
+# weakened (approvalRequired false, another seat, another kind) fires
+# ACTUATION_CONTROL_NOT_1 through the COUNT sub-select. Any row is a refusal.
+PREFIX lmp: <https://fmam.dev/ns/langsec-mcp#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?t a lmp:McpTool ; lmp:verbClass lmp:verb_DO .
+    FILTER NOT EXISTS { ?t lmp:requiresSeatApproval true }
+    BIND("DO_TOOL_WITHOUT_SEAT_APPROVAL" AS ?violation)
+    BIND(STR(?t) AS ?detail)
+  } UNION {
+    {
+      SELECT (COUNT(DISTINCT ?c) AS ?cnt) WHERE {
+        ?c a lmp:ActuationControl ;
+           lmp:controlVerb lmp:verb_DO ;
+           lmp:seat "AS-01" ;
+           lmp:approvalKind "passkey" ;
+           lmp:approvalRequired true .
+      }
+    }
+    FILTER(?cnt != 1)
+    BIND("ACTUATION_CONTROL_NOT_1" AS ?violation)
+    BIND(STR(?cnt) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

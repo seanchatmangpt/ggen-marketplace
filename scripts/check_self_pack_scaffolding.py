@@ -63,7 +63,8 @@ def fail(msg: str) -> NoReturn:
 def main() -> int:
     ggen = shutil.which("ggen")
     if ggen is None:
-        fail("no `ggen` binary on PATH -- cannot run the real generation pipeline")
+        print("TOOL_MISSING:ggen", file=sys.stderr)
+        sys.exit(3)
 
     with tempfile.TemporaryDirectory(prefix="ggen-self-pack-scaffolding-") as tmp:
         tmp_path = Path(tmp)

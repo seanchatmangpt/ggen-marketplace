@@ -1,0 +1,75 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#> .
+@prefix ex: <https://fmam.dev/ns/hypothetical-rule-cartridge/instance#> .
+
+# Hypothetical regulation cartridge. Every numeric threshold is ILLUSTRATIVE: no value here is a
+# statutory, regulatory or contractual figure. The cartridge exists to drive counterfactual
+# replay (counterfactual-replay-pack --policy), not to describe real law.
+
+hrc:Cartridge a rdfs:Class ; rdfs:comment "A hypothetical rule cartridge: version plus rule set. Digest is computed at runtime." .
+hrc:Rule a rdfs:Class ; rdfs:comment "refuse with hrc:refusesWith when <field> <comparison> <threshold>." .
+hrc:RefusalCode a rdfs:Class ; rdfs:comment "A fmam_abi::RefusalCode wire value (refusals only; 0x0000 Ok is not a refusal)." .
+hrc:HostOption a rdfs:Class ; rdfs:comment "A callAod option honoured by hosts/js/fmam_host.mjs (requireReceipt)." .
+hrc:AllowedValue a rdfs:Class ; rdfs:comment "One member of a jurisdiction allow-list rule." .
+
+# ---- RefusalCode set: copied from crates/fmam-abi/src/lib.rs RefusalCode (0xE501..0xE50A) ----
+ex:E501 a hrc:RefusalCode ; hrc:code "0xE501" ; hrc:name "RefusedUnknownOp" .
+ex:E502 a hrc:RefusalCode ; hrc:code "0xE502" ; hrc:name "RefusedBadEnvelope" .
+ex:E503 a hrc:RefusalCode ; hrc:code "0xE503" ; hrc:name "RefusedWitnessInvalid" .
+ex:E504 a hrc:RefusalCode ; hrc:code "0xE504" ; hrc:name "RefusedCapacity" .
+ex:E505 a hrc:RefusalCode ; hrc:code "0xE505" ; hrc:name "RefusedUnsupportedDialect" .
+ex:E506 a hrc:RefusalCode ; hrc:code "0xE506" ; hrc:name "RefusedBudgetExceeded" .
+ex:E507 a hrc:RefusalCode ; hrc:code "0xE507" ; hrc:name "RefusedNotImplemented" .
+ex:E508 a hrc:RefusalCode ; hrc:code "0xE508" ; hrc:name "RefusedExecutionError" .
+ex:E509 a hrc:RefusalCode ; hrc:code "0xE509" ; hrc:name "RefusedUnknownSession" .
+ex:E50A a hrc:RefusalCode ; hrc:code "0xE50A" ; hrc:name "RefusedQuarantine" .
+
+# ---- Host option individual ----
+ex:optRequireReceipt a hrc:HostOption ; hrc:optionName "requireReceipt" ; hrc:optionValue "true" .
+
+# ---- Rules (all thresholds ILLUSTRATIVE) ----
+ex:ruleAmountCap a hrc:Rule ;
+    hrc:ruleId "HR01" ; hrc:ruleOrder 1 ;
+    hrc:ruleKind "threshold" ;
+    hrc:field "transaction.amount" ;
+    hrc:comparison "gt" ;
+    hrc:threshold 10000 ;
+    hrc:thresholdStatus "ILLUSTRATIVE" ;
+    hrc:summary "Refuse a transaction whose amount exceeds the illustrative cap." ;
+    hrc:refusesWith ex:E504 .
+
+ex:ruleJurisdiction a hrc:Rule ;
+    hrc:ruleId "HR02" ; hrc:ruleOrder 2 ;
+    hrc:ruleKind "allowlist" ;
+    hrc:field "transaction.jurisdiction" ;
+    hrc:comparison "notIn" ;
+    hrc:threshold 1 ;
+    hrc:thresholdStatus "ILLUSTRATIVE" ;
+    hrc:summary "Refuse a transaction whose jurisdiction is outside the illustrative allow-list." ;
+    hrc:refusesWith ex:E503 .
+
+ex:ruleDisclosure a hrc:Rule ;
+    hrc:ruleId "HR03" ; hrc:ruleOrder 3 ;
+    hrc:ruleKind "flag" ;
+    hrc:field "transaction.disclosureProvided" ;
+    hrc:comparison "eq" ;
+    hrc:threshold 0 ;
+    hrc:thresholdStatus "ILLUSTRATIVE" ;
+    hrc:summary "Refuse an unreceipted transaction (disclosure flag absent); the host enforces this via requireReceipt." ;
+    hrc:refusesWith ex:E50A ;
+    hrc:enforcesOption ex:optRequireReceipt .
+
+# Fictional jurisdiction codes (no real-world mapping implied).
+ex:allowXA a hrc:AllowedValue ; hrc:ofRule ex:ruleJurisdiction ; hrc:value "XA" .
+ex:allowXB a hrc:AllowedValue ; hrc:ofRule ex:ruleJurisdiction ; hrc:value "XB" .
+ex:allowXC a hrc:AllowedValue ; hrc:ofRule ex:ruleJurisdiction ; hrc:value "XC" .
+
+# ---- Cartridge ----
+ex:cartridgeSample a hrc:Cartridge ;
+    hrc:cartridgeId "hypothetical-sample" ;
+    hrc:version "0.1.0" ;
+    hrc:digestAlgorithm "sha256" ;
+    hrc:digestPlaceholder "COMPUTED_AT_RUNTIME" ;
+    hrc:hasRule ex:ruleAmountCap , ex:ruleJurisdiction , ex:ruleDisclosure .

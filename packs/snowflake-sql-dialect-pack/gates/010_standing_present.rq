@@ -1,0 +1,34 @@
+# MESSAGE: every sqd:SqlConstruct must carry exactly one standing from
+# {SUPPORTED, REWRITE, UNSUPPORTED}. The COUNT sub-select always yields a row, so an empty
+# construct family fires CONSTRUCT_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX sqd: <https://fmam.dev/ns/snowflake-sql-dialect#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a sqd:SqlConstruct } }
+    FILTER(?n = 0)
+    BIND("CONSTRUCT_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct .
+    FILTER NOT EXISTS { ?c sqd:standing ?s }
+    BIND("CONSTRUCT_WITHOUT_STANDING" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s .
+    FILTER(!(STR(?s) IN ("SUPPORTED", "REWRITE", "UNSUPPORTED")))
+    BIND("STANDING_OUTSIDE_VOCABULARY" AS ?violation)
+    BIND(CONCAT(STR(?c), " -> ", STR(?s)) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct ; sqd:standing ?s1 ; sqd:standing ?s2 .
+    FILTER(STR(?s1) < STR(?s2))
+    BIND("MULTIPLE_STANDINGS" AS ?violation)
+    BIND(CONCAT(STR(?c), " -> ", STR(?s1), " / ", STR(?s2)) AS ?detail)
+  } UNION {
+    ?c a sqd:SqlConstruct .
+    FILTER NOT EXISTS { ?c sqd:constructId ?i }
+    BIND("CONSTRUCT_WITHOUT_ID" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

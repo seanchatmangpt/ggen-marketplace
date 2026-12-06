@@ -1,0 +1,21 @@
+# MESSAGE: no IRI in subject or object position may sit in a private namespace (private URN
+# schemes, file:, loopback/RFC1918 hosts, .internal/.local/.corp/.lan hosts). Witness-only gate:
+# it evaluates the graph it is given. Any row is a refusal.
+PREFIX meo: <https://fmam.dev/ns/macc-edp-offer#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?s ?p ?i .
+    FILTER(isIRI(?i))
+    FILTER(REGEX(STR(?i), "^(urn:private:|urn:local:|file:|https?://(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|[^/]*\\.(internal|local|corp|lan)(/|:|$)))", "i"))
+    BIND("PRIVATE_NAMESPACE_OBJECT" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  } UNION {
+    ?i ?p ?o .
+    FILTER(isIRI(?i))
+    FILTER(REGEX(STR(?i), "^(urn:private:|urn:local:|file:|https?://(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|[^/]*\\.(internal|local|corp|lan)(/|:|$)))", "i"))
+    BIND("PRIVATE_NAMESPACE_SUBJECT" AS ?violation)
+    BIND(STR(?i) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

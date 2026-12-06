@@ -65,17 +65,29 @@ defmodule ClosureReceipt do
   @type t :: %__MODULE__{}
 
   # ---------------------------------------------------------------- loading
+  @max_json_bytes 16_777_216
+
+  def read_json_bounded(path) do
+    with {:ok, st} <- File.stat(path),
+         true <- st.size <= @max_json_bytes || {:error, :too_large},
+         {:ok, bin} <- File.read(path),
+         {:ok, v} <- Jason.decode(bin) do
+      v
+    else
+      other ->
+        reason = case other do {:error, r} -> r; o -> o end
+        IO.puts(:stderr, "REFUSED:json_unreadable path=#{inspect(path)} reason=#{inspect(reason)}")
+        System.halt(1)
+    end
+  end
+
   def load(argv) do
     {positional, _} = OptionParser.parse!(argv, strict: [])
 
     raw_path = Enum.at(positional, 0)
     lane_paths = Enum.drop(positional, 1)
 
-    raw =
-      raw_path
-      |> load_newest_if_missing()
-      |> File.read!()
-      |> Jason.decode!()
+    raw = raw_path |> load_newest_if_missing() |> read_json_bounded()
 
     %__MODULE__{
       run_id: raw["run"]["run_id"],
@@ -157,8 +169,9 @@ defmodule ClosureReceipt do
   end
 
   defp lane_section(path, label) do
-    case File.read(path) do
-      {:ok, body} ->
+    with {:ok, st} <- File.stat(path),
+         true <- st.size <= @max_json_bytes || {:error, :too_large},
+         {:ok, body} <- File.read(path) do
         case Jason.decode(body) do
           {:ok, data} ->
             %{"verdict" => Map.get(data, "verdict", "PRESENT"), "reason" => nil, "data" => data}
@@ -170,8 +183,9 @@ defmodule ClosureReceipt do
               "data" => nil
             }
         end
-
-      {:error, reason} ->
+    else
+      other ->
+        reason = case other do {:error, r} -> r; o -> o end
         %{
           "verdict" => "UNSUPPORTED",
           "reason" => "the #{label} court output at #{path} is unreadable (#{inspect(reason)})",
@@ -317,7 +331,7 @@ receipt =
       receipt
 
     envelope_path ->
-      envelope = envelope_path |> File.read!() |> Jason.decode!()
+      envelope = ClosureReceipt.read_json_bounded(envelope_path)
 
       case Ex4pm.OCEL.validate_envelope(envelope) do
         {:ok, validated} ->

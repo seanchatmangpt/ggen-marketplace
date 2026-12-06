@@ -1,0 +1,86 @@
+# Any row = violation. TCO money law, in two engine-portable layers:
+#   Layer 1 (this gate, portable across engines): a money literal MUST NOT be
+#   decimal/double/float (the float family is refused outright) and MUST NOT
+#   be a plain/xsd:string literal; integer-family money passes here. The strict xsd:unsignedLong
+#   subtype law is enforced at the SOURCE (pack Turtle spelling) plus the rdflib-layer pack gate
+#   test. Engine note, witnessed 2026-11-30 (ggen 26.9.28 exit 1 FM-LAW-018 on this control
+#   corpus): the pipeline reduces the XSD integer family to one numeric value, so a
+#   DATATYPE() != xsd:unsignedLong comparison fires on LAWFUL unsignedLong literals; this
+#   gate therefore never compares DATATYPE() against the subtype.
+# A line carrying amount_*_cents MUST have a resolvable dcterms:source and an xsd:date
+# dcterms:issued; an UNSUPPORTED row (typed absence) MUST NOT carry amounts. Refusals name 0xE503.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema:  <https://schema.org/>
+PREFIX xsd:     <http://www.w3.org/2001/XMLSchema#>
+SELECT ?line ?why
+WHERE {
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "amount_low_cents" ; schema:value ?lo ] .
+    FILTER NOT EXISTS { ?line dcterms:source ?s1 . }
+    BIND("cents line without dcterms:source -> 0xE503 RefusedWitnessInvalid" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "amount_high_cents" ; schema:value ?hi ] .
+    FILTER NOT EXISTS { ?line dcterms:source ?s2 . }
+    BIND("cents line without dcterms:source -> 0xE503 RefusedWitnessInvalid" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "amount_low_cents" ; schema:value ?lo2 ] .
+    FILTER NOT EXISTS { ?line dcterms:issued ?d1 . }
+    BIND("cents line without dcterms:issued as-of -> 0xE503 RefusedWitnessInvalid" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "amount_high_cents" ; schema:value ?hi2 ] .
+    FILTER NOT EXISTS { ?line dcterms:issued ?d2 . }
+    BIND("cents line without dcterms:issued as-of -> 0xE503 RefusedWitnessInvalid" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "amount_low_cents" ; schema:value ?lo3 ] .
+    FILTER(DATATYPE(?lo3) IN ( xsd:decimal, xsd:double, xsd:float ))
+    BIND("amount_low_cents is decimal/double/float money (float family refused; exact integer cents only)" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "amount_high_cents" ; schema:value ?hi3 ] .
+    FILTER(DATATYPE(?hi3) IN ( xsd:decimal, xsd:double, xsd:float ))
+    BIND("amount_high_cents is decimal/double/float money (float family refused; exact integer cents only)" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "source_status" ; schema:value "UNSUPPORTED" ] ,
+          [ schema:propertyID "amount_low_cents" ; schema:value ?lo4 ] .
+    BIND("UNSUPPORTED row carries amounts (unsourced number in the graph)" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "source_status" ; schema:value "UNSUPPORTED" ] ,
+          [ schema:propertyID "amount_high_cents" ; schema:value ?hi4 ] .
+    BIND("UNSUPPORTED row carries amounts (unsourced number in the graph)" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "amount_low_cents" ; schema:value ?lo5 ] .
+    FILTER(DATATYPE(?lo5) = xsd:string)
+    BIND("amount_low_cents is an untyped/plain-string money literal (exact integer cents only)" AS ?why)
+  }
+  UNION
+  {
+    ?line schema:additionalProperty
+          [ schema:propertyID "amount_high_cents" ; schema:value ?hi5 ] .
+    FILTER(DATATYPE(?hi5) = xsd:string)
+    BIND("amount_high_cents is an untyped/plain-string money literal (exact integer cents only)" AS ?why)
+  }
+}

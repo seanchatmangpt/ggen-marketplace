@@ -1,0 +1,34 @@
+# MESSAGE: adapter kinds are the closed set {FILE, FTP, SFTP, MLLP, SQL, WCF, AS2, EDIFACT, X12}
+# and artifact kinds are {Orchestration, Pipeline, Schema, Map, ReceivePort, SendPort}. An empty
+# Adapter family fires ADAPTER_COUNT_ZERO (anti-vacuity). Any row is a refusal.
+PREFIX bt: <https://fmam.dev/ns/biztalk-escape#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a a bt:Adapter } }
+    FILTER(?n = 0)
+    BIND("ADAPTER_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?a a bt:Adapter .
+    FILTER NOT EXISTS { ?a bt:adapterKind ?k }
+    BIND("ADAPTER_KIND_MISSING" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a bt:Adapter ; bt:adapterKind ?k .
+    FILTER(STR(?k) NOT IN ("FILE", "FTP", "SFTP", "MLLP", "SQL", "WCF", "AS2", "EDIFACT", "X12"))
+    BIND("ADAPTER_KIND_INVALID" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  } UNION {
+    ?a a bt:Artifact .
+    FILTER NOT EXISTS { ?a bt:artifactKind ?k }
+    BIND("ARTIFACT_KIND_MISSING" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a bt:Artifact ; bt:artifactKind ?k .
+    FILTER(STR(?k) NOT IN ("Orchestration", "Pipeline", "Schema", "Map", "ReceivePort", "SendPort"))
+    BIND("ARTIFACT_KIND_INVALID" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

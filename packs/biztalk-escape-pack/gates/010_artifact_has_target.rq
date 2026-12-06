@@ -1,0 +1,24 @@
+# MESSAGE: every artifact needs a non-empty target airlock entry. The COUNT sub-select always
+# yields a row, so an empty Artifact family fires ARTIFACT_COUNT_ZERO (anti-vacuity). Any row is a
+# refusal.
+PREFIX bt: <https://fmam.dev/ns/biztalk-escape#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a a bt:Artifact } }
+    FILTER(?n = 0)
+    BIND("ARTIFACT_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?a a bt:Artifact .
+    FILTER NOT EXISTS { ?a bt:targetConcept ?t }
+    BIND("TARGET_MISSING" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  } UNION {
+    ?a a bt:Artifact ; bt:targetConcept ?t .
+    FILTER(STRLEN(STR(?t)) = 0)
+    BIND("TARGET_EMPTY" AS ?violation)
+    BIND(STR(?a) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

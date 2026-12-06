@@ -1,0 +1,17 @@
+# MESSAGE: every module needs a strangler phase in {observe, shadow, cutover}. Any row is a refusal.
+PREFIX sap: <https://fmam.dev/ns/sap-ecc-strangler#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?m a sap:Module .
+    FILTER NOT EXISTS { ?m sap:phase ?p }
+    BIND("PHASE_MISSING" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a sap:Module ; sap:phase ?p .
+    FILTER(STR(?p) NOT IN ("observe", "shadow", "cutover"))
+    BIND("PHASE_INVALID" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

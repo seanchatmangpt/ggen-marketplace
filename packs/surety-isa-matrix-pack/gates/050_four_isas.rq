@@ -1,0 +1,18 @@
+# MESSAGE: the matrix is exactly the four ISAs. The COUNT sub-select always yields a row, so an
+# empty IsaTarget family fires ISA_COUNT_NOT_4 (anti-vacuity branch).
+PREFIX sim: <https://fmam.dev/ns/surety-isa-matrix#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?t) AS ?n) WHERE { ?t a sim:IsaTarget } }
+    FILTER(?n != 4)
+    BIND("ISA_COUNT_NOT_4" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    VALUES ?req { "x86_64" "aarch64" "riscv64" "cheri-riscv64" }
+    FILTER NOT EXISTS { ?t a sim:IsaTarget ; sim:isaName ?req }
+    BIND("ISA_MISSING" AS ?violation)
+    BIND(?req AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

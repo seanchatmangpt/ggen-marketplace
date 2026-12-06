@@ -1,0 +1,30 @@
+# MESSAGE: Brotli WBITS must be at most 16 and the RFC 9841 large-window marker must be banned.
+# The COUNT sub-select always yields a row, so an empty BrotliPolicy family fires
+# BROTLI_POLICY_COUNT_NOT_1 (anti-vacuity branch). Any row is a refusal.
+PREFIX lsc: <https://fmam.dev/ns/langsec-cartridge#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?b) AS ?n) WHERE { ?b a lsc:BrotliPolicy } }
+    FILTER(?n != 1)
+    BIND("BROTLI_POLICY_COUNT_NOT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?b a lsc:BrotliPolicy .
+    FILTER NOT EXISTS { ?b lsc:maxWbits ?w }
+    BIND("MAX_WBITS_MISSING" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  } UNION {
+    ?b a lsc:BrotliPolicy ; lsc:maxWbits ?w .
+    FILTER(?w > 16)
+    BIND("WBITS_OVER_16" AS ?violation)
+    BIND(STR(?w) AS ?detail)
+  } UNION {
+    ?b a lsc:BrotliPolicy .
+    FILTER NOT EXISTS { ?b lsc:largeWindowBan "true"^^xsd:boolean }
+    BIND("LARGE_WINDOW_NOT_BANNED" AS ?violation)
+    BIND(STR(?b) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

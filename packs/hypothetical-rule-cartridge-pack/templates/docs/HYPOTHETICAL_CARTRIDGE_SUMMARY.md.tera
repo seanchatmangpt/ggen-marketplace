@@ -1,0 +1,58 @@
+---
+to: "docs/HYPOTHETICAL_CARTRIDGE_SUMMARY.md"
+force: true
+sparql:
+  cartridge: |
+    PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+    SELECT ?cid ?version ?alg ?placeholder
+    WHERE {
+      ?c a hrc:Cartridge ; hrc:cartridgeId ?cid ; hrc:version ?version ;
+         hrc:digestAlgorithm ?alg ; hrc:digestPlaceholder ?placeholder .
+    }
+  rules: |
+    PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+    SELECT ?ruleId ?ord ?kind ?field ?comparison ?threshold ?status ?code ?codeName ?summary ?optName
+    WHERE {
+      ?r a hrc:Rule ; hrc:ruleId ?ruleId ; hrc:ruleOrder ?ord ; hrc:ruleKind ?kind ;
+         hrc:field ?field ; hrc:comparison ?comparison ; hrc:threshold ?threshold ;
+         hrc:thresholdStatus ?status ; hrc:summary ?summary ; hrc:refusesWith ?rc .
+      ?rc hrc:code ?code ; hrc:name ?codeName .
+      OPTIONAL { ?r hrc:enforcesOption ?o . ?o hrc:optionName ?optName }
+    }
+    ORDER BY ASC(?ord)
+  allowed: |
+    PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+    SELECT ?ruleId ?value
+    WHERE {
+      ?a a hrc:AllowedValue ; hrc:ofRule ?r ; hrc:value ?value .
+      ?r hrc:ruleId ?ruleId .
+    }
+    ORDER BY ASC(?ruleId) ASC(?value)
+---
+# Hypothetical rule cartridge summary
+
+Standing: UNVERIFIED
+
+{% for c in cartridge %}- Cartridge: `{{ c.cid }}` version `{{ c.version }}`
+- Digest: `{{ c.placeholder }}` ({{ c.alg }} over the exact cartridge bytes, computed by the replay driver)
+{% endfor %}- Every threshold below is ILLUSTRATIVE. No statutory or regulatory value is claimed.
+
+## Rules
+
+| Rule | Kind | Refuse when | Threshold | Status | Refusal | Host option |
+|---|---|---|---|---|---|---|
+{% for r in rules %}| {{ r.ruleId }} | {{ r.kind }} | `{{ r.field }}` {{ r.comparison }} | {{ r.threshold }} | {{ r.status }} | {{ r.code }} {{ r.codeName }} | {{ r.optName | default(value="none") }} |
+{% endfor %}
+## Rule intent
+
+{% for r in rules %}- **{{ r.ruleId }}**: {{ r.summary }}
+{% endfor %}
+## Allow-lists (fictional codes)
+
+{% for a in allowed %}- {{ a.ruleId }}: `{{ a.value }}`
+{% endfor %}
+## Replay boundary
+
+`hosts/js/fmam_host.mjs` honours only the `requireReceipt` option (disclosure rule). The
+`hypotheticalRules` and `allowLists` entries in `policy/hypothetical_policy.json` are carried and
+digest-bound by the replay driver but are not enforced by the host.

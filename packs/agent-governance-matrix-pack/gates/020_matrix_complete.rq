@@ -1,0 +1,43 @@
+# MESSAGE: every Framework x Control pair has exactly one Cell. Empty frameworks or controls fire
+# NO_FRAMEWORKS / NO_CONTROLS (anti-vacuity). Any row is a refusal.
+PREFIX agm: <https://fmam.dev/ns/agent-governance-matrix#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?f) AS ?n) WHERE { ?f a agm:Framework } }
+    FILTER(?n = 0)
+    BIND("NO_FRAMEWORKS" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?k) AS ?m) WHERE { ?k a agm:Control } }
+    FILTER(?m = 0)
+    BIND("NO_CONTROLS" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?f a agm:Framework .
+    ?k a agm:Control .
+    FILTER NOT EXISTS { ?c a agm:Cell ; agm:framework ?f ; agm:control ?k }
+    BIND("CELL_MISSING" AS ?violation)
+    BIND(CONCAT(STR(?f), " x ", STR(?k)) AS ?detail)
+  } UNION {
+    ?f a agm:Framework .
+    ?k a agm:Control .
+    { SELECT ?f ?k (COUNT(DISTINCT ?c) AS ?cnt) WHERE {
+        ?c a agm:Cell ; agm:framework ?f ; agm:control ?k
+      } GROUP BY ?f ?k }
+    FILTER(?cnt > 1)
+    BIND("CELL_DUPLICATED" AS ?violation)
+    BIND(CONCAT(STR(?f), " x ", STR(?k)) AS ?detail)
+  } UNION {
+    ?c a agm:Cell .
+    FILTER NOT EXISTS { ?c agm:framework ?f . ?f a agm:Framework }
+    BIND("CELL_FRAMEWORK_UNDECLARED" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a agm:Cell .
+    FILTER NOT EXISTS { ?c agm:control ?k . ?k a agm:Control }
+    BIND("CELL_CONTROL_UNDECLARED" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

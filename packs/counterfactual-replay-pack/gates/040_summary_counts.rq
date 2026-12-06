@@ -1,0 +1,46 @@
+# MESSAGE: every rpl:ReplayRun summary must carry fossilCount, changedCount and unchangedCount,
+# and they must agree with the run's VerdictDiffs: fossilCount = #diffs, changedCount = #diffs
+# whose beforeStatus differs from afterStatus, unchangedCount = fossilCount - changedCount.
+# Any row is a refusal.
+PREFIX rpl: <https://fmam.dev/ns/counterfactual-replay#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?r a rpl:ReplayRun .
+    FILTER NOT EXISTS { ?r rpl:fossilCount ?x }
+    BIND("RUN_WITHOUT_FOSSIL_COUNT" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun .
+    FILTER NOT EXISTS { ?r rpl:changedCount ?x }
+    BIND("RUN_WITHOUT_CHANGED_COUNT" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun .
+    FILTER NOT EXISTS { ?r rpl:unchangedCount ?x }
+    BIND("RUN_WITHOUT_UNCHANGED_COUNT" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun ; rpl:fossilCount ?fc .
+    { SELECT ?r (COUNT(DISTINCT ?d) AS ?nd) WHERE { ?d rpl:run ?r } GROUP BY ?r }
+    FILTER(xsd:integer(?fc) != ?nd)
+    BIND("FOSSIL_COUNT_DISAGREES_WITH_DIFFS" AS ?violation)
+    BIND(CONCAT(STR(?r), " declared ", STR(?fc), " diffs ", STR(?nd)) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun ; rpl:changedCount ?cc .
+    { SELECT ?r (COUNT(DISTINCT ?d) AS ?nc) WHERE {
+        ?d rpl:run ?r ; rpl:beforeStatus ?b ; rpl:afterStatus ?a .
+        FILTER(?b != ?a)
+      } GROUP BY ?r }
+    FILTER(xsd:integer(?cc) != ?nc)
+    BIND("CHANGED_COUNT_DISAGREES_WITH_DIFFS" AS ?violation)
+    BIND(CONCAT(STR(?r), " declared ", STR(?cc), " changed ", STR(?nc)) AS ?detail)
+  } UNION {
+    ?r a rpl:ReplayRun ; rpl:fossilCount ?fc ; rpl:changedCount ?cc ; rpl:unchangedCount ?uc .
+    FILTER(xsd:integer(?fc) != xsd:integer(?cc) + xsd:integer(?uc))
+    BIND("COUNTS_DO_NOT_SUM" AS ?violation)
+    BIND(CONCAT(STR(?r), " ", STR(?fc), " != ", STR(?cc), " + ", STR(?uc)) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

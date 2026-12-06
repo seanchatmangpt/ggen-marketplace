@@ -1,0 +1,19 @@
+# MESSAGE: no two ACTIVE mutants share the same (repoRoot, relPath, anchor) triple. Any row is a refusal.
+# Anti-vacuity: a corpus with zero ACTIVE mutants fires NO_ACTIVE_MUTANTS.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?a a mut:Mutant ; mut:status "ACTIVE" ; mut:repoRoot ?r ; mut:relPath ?p ; mut:anchor ?anc .
+    ?b a mut:Mutant ; mut:status "ACTIVE" ; mut:repoRoot ?r ; mut:relPath ?p ; mut:anchor ?anc .
+    FILTER(STR(?a) < STR(?b))
+    BIND("DUPLICATE_TARGET" AS ?violation)
+    BIND(CONCAT(STR(?a), " ", STR(?b), " ", ?r, " ", ?p) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mut:Mutant ; mut:status "ACTIVE" } }
+    FILTER(?n = 0)
+    BIND("NO_ACTIVE_MUTANTS" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

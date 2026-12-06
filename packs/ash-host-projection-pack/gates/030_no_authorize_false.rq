@@ -1,0 +1,36 @@
+# MESSAGE: quarantine law. Every domain authorizes always with allow_unregistered false and every
+# resource authorizes true; no authorize-false value may be asserted anywhere. The runner also scans
+# templates/**/*.tera for bypass literals on expected-pass runs (runners/semantic_runner.py delta 3).
+# The COUNT sub-select always yields a row, so an empty Domain+Resource family fires
+# AUTHORIZE_FAMILY_EMPTY (anti-vacuity branch). Any row is a refusal.
+PREFIX ahx: <https://fmam.dev/ns/ash-host-projection#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?x) AS ?n) WHERE { { ?x a ahx:Domain } UNION { ?x a ahx:Resource } } }
+    FILTER(?n = 0)
+    BIND("AUTHORIZE_FAMILY_EMPTY" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?d a ahx:Domain .
+    FILTER NOT EXISTS { ?d ahx:authorize "always" }
+    BIND("DOMAIN_AUTHORIZE_NOT_ALWAYS" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  } UNION {
+    ?d a ahx:Domain .
+    FILTER NOT EXISTS { ?d ahx:allowUnregistered false }
+    BIND("DOMAIN_ALLOW_UNREGISTERED_NOT_FALSE" AS ?violation)
+    BIND(STR(?d) AS ?detail)
+  } UNION {
+    ?r a ahx:Resource .
+    FILTER NOT EXISTS { ?r ahx:authorize true }
+    BIND("RESOURCE_AUTHORIZE_NOT_TRUE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?x ahx:authorize ?v .
+    FILTER(?v = false || LCASE(STR(?v)) = "false")
+    BIND("AUTHORIZE_FALSE_ASSERTED" AS ?violation)
+    BIND(STR(?x) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

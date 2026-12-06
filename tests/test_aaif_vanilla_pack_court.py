@@ -363,11 +363,14 @@ class TestRealGgenSyncReplay:
 
     def _require_modern_path(self) -> None:
         if GGEN_BIN is None:
-            pytest.skip("ggen binary not found on PATH (shutil.which('ggen') is None)")
+            pytest.skip(
+                "pytest skip: prerequisite binary 'ggen' not on PATH "
+                "(shutil.which('ggen') is None); install the admitted ggen runtime"
+            )
         if not (PACK / "ggen.toml").is_file():
             pytest.skip(
-                "aaif-vanilla-pack has no ggen.toml yet (legacy render_aaif_pack.py path "
-                "still canonical; modern ggen path not migrated)"
+                f"pytest skip: prerequisite file missing: {PACK / 'ggen.toml'} "
+                "(legacy render_aaif_pack.py path still canonical; modern ggen path not migrated)"
             )
 
     def test_two_sync_passes_emit_eight_dist_files_byte_identical(self, tmp_path: Path) -> None:

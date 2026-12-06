@@ -1,0 +1,23 @@
+# MESSAGE: exactly six cage layers, each with a name and an index. The COUNT sub-select always
+# yields a row, so an empty CageLayer family fires CAGE_LAYER_COUNT_NOT_6 (anti-vacuity branch).
+PREFIX lsc: <https://fmam.dev/ns/langsec-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?l) AS ?n) WHERE { ?l a lsc:CageLayer } }
+    FILTER(?n != 6)
+    BIND("CAGE_LAYER_COUNT_NOT_6" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?l a lsc:CageLayer .
+    FILTER NOT EXISTS { ?l lsc:name ?nm }
+    BIND("CAGE_LAYER_WITHOUT_NAME" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  } UNION {
+    ?l a lsc:CageLayer .
+    FILTER NOT EXISTS { ?l lsc:layerIndex ?i }
+    BIND("CAGE_LAYER_WITHOUT_INDEX" AS ?violation)
+    BIND(STR(?l) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

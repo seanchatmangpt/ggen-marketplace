@@ -1,0 +1,103 @@
+---
+to: "lib/ash_host_projection/wasm.ex"
+force: true
+sparql:
+  domain: |
+    PREFIX ahx: <https://fmam.dev/ns/ash-host-projection#>
+    SELECT ?domainModule ?domainDescription
+    WHERE {
+      ?d a ahx:Domain ; ahx:moduleName ?domainModule ; ahx:description ?domainDescription .
+      FILTER(?domainModule = "AshHost.Wasm")
+    }
+  resources: |
+    PREFIX ahx: <https://fmam.dev/ns/ash-host-projection#>
+    SELECT ?resourceModule ?resourceName ?resourceDescription
+    WHERE {
+      ?d a ahx:Domain ; ahx:moduleName ?domainModule .
+      FILTER(?domainModule = "AshHost.Wasm")
+      ?r a ahx:Resource ; ahx:inDomain ?d ; ahx:moduleName ?resourceModule ;
+         ahx:shortName ?resourceName ; ahx:description ?resourceDescription .
+    }
+    ORDER BY ASC(?resourceName)
+  capabilities: |
+    PREFIX ahx: <https://fmam.dev/ns/ash-host-projection#>
+    SELECT ?resourceName ?flag ?opcode
+    WHERE {
+      ?d a ahx:Domain ; ahx:moduleName ?domainModule .
+      FILTER(?domainModule = "AshHost.Wasm")
+      ?r a ahx:Resource ; ahx:inDomain ?d ; ahx:shortName ?resourceName .
+      ?c a ahx:Capability ; ahx:onResource ?r ; ahx:flag ?flag ; ahx:opcode ?opcode .
+    }
+    ORDER BY ASC(?resourceName) ASC(?flag)
+---
+# SPDX-License-Identifier: LicenseRef-P28-SIL-3.0-Universal
+# Projected by ggen from ash-host-projection-pack (ontology.ttl). Do not hand-edit.
+# Reference (provenance only): /Users/sac/fmam/otp/lib/fmam_otp/ash_host.ex.
+# Skeleton law: every action refuses 0xE507 until a real body is authored (no stub returns ok).
+# Quarantine law: domain authorizes always, unregistered resources are not allowed, and the
+# resource authorizer is the fixed AshHost.PolicyAuthorizer.
+{% for d in domain %}{% for r in resources %}
+defmodule {{ r.resourceModule | replace(from="AshHost.", to="AshHostProjection.") }} do
+  @moduledoc """
+  Projected skeleton for `{{ r.resourceModule }}`: {{ r.resourceDescription | safe }}
+  """
+
+  use Ash.Resource,
+    domain: {{ d.domainModule | replace(from="AshHost.", to="AshHostProjection.") }},
+    authorizers: [AshHost.PolicyAuthorizer]
+
+  @action_ops %{
+{% for c in capabilities %}{% if c.resourceName == r.resourceName %}    {{ c.flag }}: {{ c.opcode }},
+{% endif %}{% endfor %}  }
+
+  resource do
+    description "{{ r.resourceDescription | safe }}"
+  end
+
+  actions do
+{% for c in capabilities %}{% if c.resourceName == r.resourceName %}    action :{{ c.flag }}, :map do
+      description "Projected capability {{ c.flag }} ({{ c.opcode }})."
+
+      run fn _input, _context ->
+        {:error, {:refused, 0xE507, :projection_skeleton_not_implemented}}
+      end
+    end
+
+{% endif %}{% endfor %}  end
+
+  @doc "Returns the closed FMAM opcode for `action`, or `:error`."
+  @spec action_op(atom()) :: {:ok, non_neg_integer()} | :error
+  def action_op(action) when is_atom(action), do: Map.fetch(@action_ops, action)
+  def action_op(_other), do: :error
+
+  @doc "Returns the closed action-to-opcode map."
+  @spec action_ops() :: %{atom() => non_neg_integer()}
+  def action_ops, do: @action_ops
+end
+{% endfor %}
+defmodule {{ d.domainModule | replace(from="AshHost.", to="AshHostProjection.") }} do
+  @moduledoc """
+  Projected skeleton for `{{ d.domainModule }}`: {{ d.domainDescription | safe }}
+  """
+
+  use Ash.Domain,
+    validate_config_inclusion?: false,
+    extensions: [AshHost.DomainExtension]
+
+  domain do
+    description "{{ d.domainDescription | safe }}"
+  end
+
+  authorization do
+    authorize :always
+  end
+
+  resources do
+    allow_unregistered? false
+{% for r in resources %}
+    resource {{ r.resourceModule | replace(from="AshHost.", to="AshHostProjection.") }} do
+{% for c in capabilities %}{% if c.resourceName == r.resourceName %}      define :{{ c.flag }}
+{% endif %}{% endfor %}    end
+{% endfor %}  end
+end
+{% endfor %}

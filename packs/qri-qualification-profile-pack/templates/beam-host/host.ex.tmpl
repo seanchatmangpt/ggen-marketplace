@@ -138,6 +138,8 @@ defmodule {{ p.root }}.Host do
 {%- for r in recycle %}{% if not first %}, {% endif %}:{{ r.code }}{% set_global first = false %}{% endfor %}]
   @retry_base_ms {{ self::us(n=lim_retry_base_ms) }}
   @retry_max_ms {{ self::us(n=lim_retry_max_ms) }}
+  # Size cap for the engine artifact; override via Application env :max_artifact_bytes.
+  @max_artifact_bytes 134_217_728
 
   @typedoc "Server reference accepted by every function in this module."
   @type server :: GenServer.server()
@@ -406,10 +408,29 @@ defmodule {{ p.root }}.Host do
     end
   end
 
+  # Stats the file BEFORE reading so an oversized path is never loaded.
+  defp read_capped(path, max) do
+    case File.stat(path) do
+      {:ok, %{type: :regular, size: size}} when size <= max -> File.read(path)
+      {:ok, %{type: :regular, size: size}} -> {:error, {:too_large, size, max}}
+      {:ok, _} -> {:error, :not_regular}
+      {:error, _} = error -> error
+    end
+  end
+
   defp read_file(path) do
-    case File.read(path) do
+    max = Application.get_env(:{{ p.app }}, :max_artifact_bytes, @max_artifact_bytes)
+
+    case read_capped(path, max) do
       {:ok, bytes} ->
         {:ok, bytes}
+
+      {:error, {:too_large, size, limit}} ->
+        {:error,
+         Refusal.new(:wasm_unreadable, "#{path} is #{size} bytes, over the #{limit} byte cap", %{
+           path: path,
+           too_large: {size, limit}
+         })}
 
       {:error, :enoent} ->
         {:error, Refusal.new(:wasm_not_vendored, "no engine at #{path}; run `mix {{ p.app }}.vendor`", %{path: path})}

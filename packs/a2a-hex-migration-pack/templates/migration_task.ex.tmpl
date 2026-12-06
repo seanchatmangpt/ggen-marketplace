@@ -115,6 +115,32 @@ defmodule {{ task_module_segment }}.Engine do
     if File.exists?("mix.exs"), do: ["mix.exs" | files], else: files
   end
 
+  @max_read_bytes 4 * 1024 * 1024
+
+  @doc """
+  Bounded read: `{:ok, content}` for a regular, <= 4 MiB, valid-UTF-8 file;
+  otherwise `{:skip, reason}` (reported on stderr, never raised).
+  """
+  def safe_read(path) do
+    with {:stat, {:ok, %File.Stat{type: :regular, size: size}}} <- {:stat, File.stat(path)},
+         {:size, true} <- {:size, size <= @max_read_bytes},
+         {:read, {:ok, content}} <- {:read, File.read(path)},
+         {:utf8, true} <- {:utf8, String.valid?(content)} do
+      {:ok, content}
+    else
+      {:stat, {:ok, _not_regular}} -> skip(path, "not a regular file")
+      {:stat, {:error, reason}} -> skip(path, "stat failed: #{inspect(reason)}")
+      {:size, false} -> skip(path, "larger than #{@max_read_bytes} bytes")
+      {:read, {:error, reason}} -> skip(path, "unreadable: #{inspect(reason)}")
+      {:utf8, false} -> skip(path, "binary / non-UTF-8")
+    end
+  end
+
+  defp skip(path, reason) do
+    IO.puts(:stderr, "a2a-hex-migrate: skipped #{path}: #{reason}")
+    {:skip, reason}
+  end
+
   defp walk(dir) do
     dir
     |> File.ls!()
@@ -184,7 +210,7 @@ defmodule {{ task_module_segment }}.Engine do
 
     ref_rows =
       for path <- files,
-          content = File.read!(path),
+          {:ok, content} <- [safe_read(path)],
           lines = String.split(content, "\n"),
           {line, i} <- Enum.with_index(lines, 1),
           Regex.match?(ref, line),
@@ -192,7 +218,7 @@ defmodule {{ task_module_segment }}.Engine do
 
     alias_rows =
       for path <- files,
-          content = File.read!(path),
+          {:ok, content} <- [safe_read(path)],
           lines = String.split(content, "\n"),
           {line, i} <- Enum.with_index(lines, 1),
           Regex.match?(alias_re, line),
@@ -204,11 +230,15 @@ defmodule {{ task_module_segment }}.Engine do
           []
 
         true ->
-          mix = File.read!("mix.exs")
+          case safe_read("mix.exs") do
+            {:ok, mix} ->
+              case Regex.run(dep_pattern(), mix) do
+                nil -> []
+                [tuple] -> [{"mix.exs", 0, String.trim(tuple)}]
+              end
 
-          case Regex.run(dep_pattern(), mix) do
-            nil -> []
-            [tuple] -> [{"mix.exs", 0, String.trim(tuple)}]
+            {:skip, _reason} ->
+              []
           end
       end
 
@@ -313,7 +343,12 @@ else
 
       print_steps()
 
-      mix_exs = File.read!("mix.exs")
+      mix_exs =
+        case {{ task_module_segment }}.Engine.safe_read("mix.exs") do
+          {:ok, content} -> content
+          {:skip, reason} -> Mix.raise("a2a-hex-migrate: cannot read mix.exs (#{reason})")
+        end
+
       {new_mix, removed} = {{ task_module_segment }}.Engine.remove_dep(mix_exs)
 
       cond do
@@ -341,10 +376,18 @@ else
       files = {{ task_module_segment }}.Engine.candidate_files()
 
       Enum.reduce(files, {0, 0}, fn path, {writes, generics} ->
-        content = File.read!(path)
-        {new, report} = {{ task_module_segment }}.Engine.rewrite(content)
+        content =
+          case {{ task_module_segment }}.Engine.safe_read(path) do
+            {:ok, c} -> c
+            {:skip, _reason} -> nil
+          end
 
-        if new == content do
+        {new, report} =
+          if content,
+            do: {{ task_module_segment }}.Engine.rewrite(content),
+            else: {nil, nil}
+
+        if is_nil(content) or new == content do
           {writes, generics}
         else
           Mix.shell().info("")

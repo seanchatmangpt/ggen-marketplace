@@ -1,0 +1,256 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix lsa: <https://fmam.dev/ns/langsec-adapters#> .
+
+# Source of truth for the langsec airlock adapter surface (json airlock, toml airlock, and the
+# zod / pydantic / prisma / openapi adapters).
+# Provenance only (not an equality claim): hand-built reference copies were moved to
+# /Users/sac/langsec-moved-from-fmam/ (crates/langsec-json-airlock, crates/langsec-toml,
+# packages/langsec-zod, packages/langsec-pydantic, packages/langsec-prisma, packages/langsec-openapi).
+# Registered scanner divergences carried from the reference copy (not modelled as limits):
+#   rust refuses \u0000 and counts string length in UTF-8 bytes (TS/py: UTF-16 units, admit \u0000);
+#   rust canonicalizes -0 to zero (TS/py refuse -0); rust parse_value starts at depth 1 and refuses
+#   depth>32, scalar leaves count (N nested containers: leaf at depth N+1; N<=31 accept, N>=32
+#   refuse). TS/py start at depth 0 and refuse d>32, scalar leaves count (leaf at depth N; N<=32
+#   accept, N>=33 refuse). Boundary: 31 all accept, 32 rust refuses / TS+py accept, 33 all refuse.
+#   Divergent boundaries are pinned by vectors with expect "split" plus per-scanner
+#   lsa:expectRust / lsa:expectTs / lsa:expectPython (V-DEPTH-RUST-ONLY-OVER, V-STRING-MULTIBYTE).
+
+# ---------------------------------------------------------------- classes
+lsa:Limit a rdfs:Class ; rdfs:comment "One named numeric limit. scope: scanner (shared by every json scanner), rust, toml." .
+lsa:Adapter a rdfs:Class ; rdfs:comment "An airlock surface: json scanner (rust, zod, pydantic), json consumer (prisma, openapi), toml." .
+lsa:Binding a rdfs:Class ; rdfs:comment "The value an adapter declares for a limit. The projection reads this, not Limit.value." .
+lsa:ForbiddenKey a rdfs:Class ; rdfs:comment "An object key refused after unescaping (CWE-1321). Exactly three." .
+lsa:Step a rdfs:Class ; rdfs:comment "One ordered step of an adapter admit path." .
+lsa:Vector a rdfs:Class ; rdfs:comment "Falsifier vector: payload = head + unit*count + mid + tailUnit*tailCount + tail." .
+lsa:PathRefusal a rdfs:Class ; rdfs:comment "A SafeRelPath refusal (langsec-toml PathRefusal variant)." .
+
+# ---------------------------------------------------------------- properties
+lsa:name a rdf:Property .
+lsa:scope a rdf:Property .
+lsa:value a rdf:Property ; rdfs:range xsd:integer .
+lsa:rustType a rdf:Property .
+lsa:jsName a rdf:Property .
+lsa:pyName a rdf:Property .
+lsa:adapterId a rdf:Property .
+lsa:family a rdf:Property ; rdfs:comment "json | toml." .
+lsa:scanner a rdf:Property ; rdfs:range xsd:boolean ; rdfs:comment "true when the adapter owns a byte scanner." .
+lsa:reuses a rdf:Property ; rdfs:comment "Non-scanner json adapter delegating bytes to a scanner adapter." .
+lsa:listsKey a rdf:Property .
+lsa:refusesReason a rdf:Property ; rdfs:comment "Scanner parity reason token (TS/py reason strings)." .
+lsa:ofAdapter a rdf:Property .
+lsa:ofLimit a rdf:Property .
+lsa:boundValue a rdf:Property ; rdfs:range xsd:integer .
+lsa:adapter a rdf:Property .
+lsa:stepKind a rdf:Property ; rdfs:comment "size_empty | first_use (first wasm call or decode)." .
+lsa:stepOrder a rdf:Property ; rdfs:range xsd:integer .
+lsa:stepName a rdf:Property .
+lsa:refusalOrder a rdf:Property ; rdfs:range xsd:integer .
+lsa:vectorId a rdf:Property .
+lsa:falsifies a rdf:Property .
+lsa:falsifiesKey a rdf:Property .
+lsa:expect a rdf:Property ; rdfs:comment "accept | refuse | split (split: scanners diverge; all three per-scanner expects required)." .
+lsa:expectRust a rdf:Property ; rdfs:comment "Per-scanner expectation for the rust scanner: accept | refuse." .
+lsa:expectTs a rdf:Property ; rdfs:comment "Per-scanner expectation for the TS (zod) scanner: accept | refuse." .
+lsa:expectPython a rdf:Property ; rdfs:comment "Per-scanner expectation for the python (pydantic) scanner: accept | refuse." .
+lsa:head a rdf:Property .
+lsa:unit a rdf:Property .
+lsa:count a rdf:Property ; rdfs:range xsd:integer .
+lsa:mid a rdf:Property .
+lsa:tailUnit a rdf:Property .
+lsa:tailCount a rdf:Property ; rdfs:range xsd:integer .
+lsa:tail a rdf:Property .
+lsa:note a rdf:Property .
+
+# ---------------------------------------------------------------- scanner limits (shared by all json scanners)
+lsa:limit_MAX_BYTES a lsa:Limit ; lsa:name "MAX_BYTES" ; lsa:scope "scanner" ; lsa:value 1048576 ;
+    lsa:rustType "usize" ; lsa:jsName "maxBytes" ; lsa:pyName "MAX_BYTES" ;
+    rdfs:comment "Maximum input size, 1 MiB; empty and oversize are refused before any wasm call or decode." .
+lsa:limit_MAX_DEPTH a lsa:Limit ; lsa:name "MAX_DEPTH" ; lsa:scope "scanner" ; lsa:value 32 ;
+    lsa:rustType "usize" ; lsa:jsName "maxDepth" ; lsa:pyName "MAX_DEPTH" ;
+    rdfs:comment "Maximum nesting depth; MAX_DEPTH is compared against a depth counter that starts at 1 in Rust and 0 in TS/Py, and scalar leaves count, so N nested containers admit when N <= MAX_DEPTH-1 (Rust) or N <= MAX_DEPTH (TS/Py)." .
+lsa:limit_MAX_STRING a lsa:Limit ; lsa:name "MAX_STRING" ; lsa:scope "scanner" ; lsa:value 4096 ;
+    lsa:rustType "usize" ; lsa:jsName "maxString" ; lsa:pyName "MAX_STRING" ;
+    rdfs:comment "Maximum decoded length of any string or key. Unit differs per scanner: rust counts UTF-8 bytes; TS/py count UTF-16 units (see V-STRING-MULTIBYTE)." .
+lsa:limit_MAX_MEMBERS a lsa:Limit ; lsa:name "MAX_MEMBERS" ; lsa:scope "scanner" ; lsa:value 10000 ;
+    lsa:rustType "usize" ; lsa:jsName "maxMembers" ; lsa:pyName "MAX_MEMBERS" ;
+    rdfs:comment "Maximum members of any object or array." .
+lsa:limit_MAX_NUMBER_TOKEN a lsa:Limit ; lsa:name "MAX_NUMBER_TOKEN" ; lsa:scope "scanner" ; lsa:value 64 ;
+    lsa:rustType "usize" ; lsa:jsName "maxNumberToken" ; lsa:pyName "MAX_NUMBER_TOKEN" ;
+    rdfs:comment "Maximum length of a number token, checked before numeric conversion." .
+lsa:limit_MAX_SAFE_INT a lsa:Limit ; lsa:name "MAX_SAFE_INT" ; lsa:scope "scanner" ; lsa:value 9007199254740991 ;
+    lsa:rustType "i128" ; lsa:jsName "maxSafeInt" ; lsa:pyName "MAX_SAFE" ;
+    rdfs:comment "2^53-1, Number.MAX_SAFE_INTEGER: largest admitted integer magnitude." .
+
+# ---------------------------------------------------------------- rust-only json limits
+lsa:limit_MAX_NODES a lsa:Limit ; lsa:name "MAX_NODES" ; lsa:scope "rust" ; lsa:value 100000 ;
+    lsa:rustType "usize" ; rdfs:comment "Maximum parsed values (scalars plus containers); rust scanner only." .
+lsa:limit_HARD_MAX_DEPTH a lsa:Limit ; lsa:name "HARD_MAX_DEPTH" ; lsa:scope "rust" ; lsa:value 256 ;
+    lsa:rustType "usize" ; rdfs:comment "Absolute recursion ceiling regardless of caller limits." .
+
+# ---------------------------------------------------------------- toml airlock limits
+lsa:limit_TOML_MAX_SOURCES a lsa:Limit ; lsa:name "TOML_MAX_SOURCES" ; lsa:scope "toml" ; lsa:value 16 ;
+    lsa:rustType "usize" ; rdfs:comment "Maximum number of source files." .
+lsa:limit_TOML_MAX_SOURCE_BYTES a lsa:Limit ; lsa:name "TOML_MAX_SOURCE_BYTES" ; lsa:scope "toml" ; lsa:value 1048576 ;
+    lsa:rustType "u64" ; rdfs:comment "Maximum bytes per source; checked with the empty test before any UTF-8 decode." .
+lsa:limit_TOML_MAX_TOTAL_BYTES a lsa:Limit ; lsa:name "TOML_MAX_TOTAL_BYTES" ; lsa:scope "toml" ; lsa:value 4194304 ;
+    lsa:rustType "u64" ; rdfs:comment "Maximum bytes over all sources." .
+lsa:limit_TOML_MAX_DEPTH a lsa:Limit ; lsa:name "TOML_MAX_DEPTH" ; lsa:scope "toml" ; lsa:value 32 ;
+    lsa:rustType "usize" ; rdfs:comment "Maximum table/array nesting." .
+lsa:limit_TOML_MAX_KEYS a lsa:Limit ; lsa:name "TOML_MAX_KEYS" ; lsa:scope "toml" ; lsa:value 10000 ;
+    lsa:rustType "usize" ; rdfs:comment "Maximum keys (leaf plus table) per merged document." .
+lsa:limit_TOML_MAX_ENV_VARS a lsa:Limit ; lsa:name "TOML_MAX_ENV_VARS" ; lsa:scope "toml" ; lsa:value 256 ;
+    lsa:rustType "usize" ; rdfs:comment "Maximum env variables considered." .
+lsa:limit_TOML_MAX_ENV_VALUE_BYTES a lsa:Limit ; lsa:name "TOML_MAX_ENV_VALUE_BYTES" ; lsa:scope "toml" ; lsa:value 4096 ;
+    lsa:rustType "usize" ; rdfs:comment "Maximum bytes of one env value." .
+lsa:limit_TOML_MAX_PATH_BYTES a lsa:Limit ; lsa:name "TOML_MAX_PATH_BYTES" ; lsa:scope "toml" ; lsa:value 1024 ;
+    lsa:rustType "usize" ; rdfs:comment "SafeRelPath maximum path length." .
+lsa:limit_TOML_MAX_COMPONENT_BYTES a lsa:Limit ; lsa:name "TOML_MAX_COMPONENT_BYTES" ; lsa:scope "toml" ; lsa:value 255 ;
+    lsa:rustType "usize" ; rdfs:comment "SafeRelPath maximum single component length." .
+
+# ---------------------------------------------------------------- forbidden keys
+lsa:key_proto a lsa:ForbiddenKey ; lsa:name "__proto__" .
+lsa:key_constructor a lsa:ForbiddenKey ; lsa:name "constructor" .
+lsa:key_prototype a lsa:ForbiddenKey ; lsa:name "prototype" .
+
+# ---------------------------------------------------------------- adapters
+# Scanners: rust json airlock, zod (shared by prisma/openapi), pydantic.
+lsa:adapter_rust_json a lsa:Adapter ; lsa:adapterId "rust-json" ; lsa:family "json" ; lsa:scanner true ;
+    lsa:listsKey lsa:key_proto , lsa:key_constructor , lsa:key_prototype ;
+    lsa:refusesReason "size" , "utf8" , "bom" , "depth" , "string-too-long" , "number-token-too-long" ,
+        "too-many-members" , "int-beyond-2^53" , "number-beyond-2^53" , "duplicate-key" ,
+        "forbidden-key" , "top-level-not-object" , "trailing-bytes" .
+lsa:adapter_zod a lsa:Adapter ; lsa:adapterId "zod" ; lsa:family "json" ; lsa:scanner true ;
+    lsa:listsKey lsa:key_proto , lsa:key_constructor , lsa:key_prototype ;
+    lsa:refusesReason "size" , "utf8" , "bom" , "depth" , "string-too-long" , "number-token-too-long" ,
+        "too-many-members" , "int-beyond-2^53" , "number-beyond-2^53" , "duplicate-key" ,
+        "forbidden-key" , "top-level-not-object" , "trailing-bytes" .
+lsa:adapter_pydantic a lsa:Adapter ; lsa:adapterId "pydantic" ; lsa:family "json" ; lsa:scanner true ;
+    lsa:listsKey lsa:key_proto , lsa:key_constructor , lsa:key_prototype ;
+    lsa:refusesReason "size" , "utf8" , "bom" , "depth" , "string-too-long" , "number-token-too-long" ,
+        "too-many-members" , "int-beyond-2^53" , "number-beyond-2^53" , "duplicate-key" ,
+        "forbidden-key" , "top-level-not-object" , "trailing-bytes" .
+# Consumers: import the zod airlock, own no scanner.
+lsa:adapter_prisma a lsa:Adapter ; lsa:adapterId "prisma" ; lsa:family "json" ; lsa:scanner false ;
+    lsa:reuses lsa:adapter_zod ;
+    rdfs:comment "Raw SQL gate; bytes enter the zod airlock; own cap MAX_SQL_BYTES 65536 is outside the json scanner limits." .
+lsa:adapter_openapi a lsa:Adapter ; lsa:adapterId "openapi" ; lsa:family "json" ; lsa:scanner false ;
+    lsa:reuses lsa:adapter_zod ;
+    rdfs:comment "Request-body admission; admitJsonBytes from the zod airlock before JSON.parse." .
+lsa:adapter_toml a lsa:Adapter ; lsa:adapterId "toml" ; lsa:family "toml" ; lsa:scanner false ;
+    rdfs:comment "Typestate TOML airlock; size and empty checked over every source before UTF-8 decode." .
+
+# ---------------------------------------------------------------- bindings: rust json
+lsa:b_rust_MAX_BYTES a lsa:Binding ; lsa:ofAdapter lsa:adapter_rust_json ; lsa:ofLimit lsa:limit_MAX_BYTES ; lsa:boundValue 1048576 .
+lsa:b_rust_MAX_DEPTH a lsa:Binding ; lsa:ofAdapter lsa:adapter_rust_json ; lsa:ofLimit lsa:limit_MAX_DEPTH ; lsa:boundValue 32 .
+lsa:b_rust_MAX_STRING a lsa:Binding ; lsa:ofAdapter lsa:adapter_rust_json ; lsa:ofLimit lsa:limit_MAX_STRING ; lsa:boundValue 4096 .
+lsa:b_rust_MAX_MEMBERS a lsa:Binding ; lsa:ofAdapter lsa:adapter_rust_json ; lsa:ofLimit lsa:limit_MAX_MEMBERS ; lsa:boundValue 10000 .
+lsa:b_rust_MAX_NUMBER_TOKEN a lsa:Binding ; lsa:ofAdapter lsa:adapter_rust_json ; lsa:ofLimit lsa:limit_MAX_NUMBER_TOKEN ; lsa:boundValue 64 .
+lsa:b_rust_MAX_SAFE_INT a lsa:Binding ; lsa:ofAdapter lsa:adapter_rust_json ; lsa:ofLimit lsa:limit_MAX_SAFE_INT ; lsa:boundValue 9007199254740991 .
+lsa:b_rust_MAX_NODES a lsa:Binding ; lsa:ofAdapter lsa:adapter_rust_json ; lsa:ofLimit lsa:limit_MAX_NODES ; lsa:boundValue 100000 .
+lsa:b_rust_HARD_MAX_DEPTH a lsa:Binding ; lsa:ofAdapter lsa:adapter_rust_json ; lsa:ofLimit lsa:limit_HARD_MAX_DEPTH ; lsa:boundValue 256 .
+
+# ---------------------------------------------------------------- bindings: zod
+lsa:b_zod_MAX_BYTES a lsa:Binding ; lsa:ofAdapter lsa:adapter_zod ; lsa:ofLimit lsa:limit_MAX_BYTES ; lsa:boundValue 1048576 .
+lsa:b_zod_MAX_DEPTH a lsa:Binding ; lsa:ofAdapter lsa:adapter_zod ; lsa:ofLimit lsa:limit_MAX_DEPTH ; lsa:boundValue 32 .
+lsa:b_zod_MAX_STRING a lsa:Binding ; lsa:ofAdapter lsa:adapter_zod ; lsa:ofLimit lsa:limit_MAX_STRING ; lsa:boundValue 4096 .
+lsa:b_zod_MAX_MEMBERS a lsa:Binding ; lsa:ofAdapter lsa:adapter_zod ; lsa:ofLimit lsa:limit_MAX_MEMBERS ; lsa:boundValue 10000 .
+lsa:b_zod_MAX_NUMBER_TOKEN a lsa:Binding ; lsa:ofAdapter lsa:adapter_zod ; lsa:ofLimit lsa:limit_MAX_NUMBER_TOKEN ; lsa:boundValue 64 .
+lsa:b_zod_MAX_SAFE_INT a lsa:Binding ; lsa:ofAdapter lsa:adapter_zod ; lsa:ofLimit lsa:limit_MAX_SAFE_INT ; lsa:boundValue 9007199254740991 .
+
+# ---------------------------------------------------------------- bindings: pydantic
+lsa:b_pyd_MAX_BYTES a lsa:Binding ; lsa:ofAdapter lsa:adapter_pydantic ; lsa:ofLimit lsa:limit_MAX_BYTES ; lsa:boundValue 1048576 .
+lsa:b_pyd_MAX_DEPTH a lsa:Binding ; lsa:ofAdapter lsa:adapter_pydantic ; lsa:ofLimit lsa:limit_MAX_DEPTH ; lsa:boundValue 32 .
+lsa:b_pyd_MAX_STRING a lsa:Binding ; lsa:ofAdapter lsa:adapter_pydantic ; lsa:ofLimit lsa:limit_MAX_STRING ; lsa:boundValue 4096 .
+lsa:b_pyd_MAX_MEMBERS a lsa:Binding ; lsa:ofAdapter lsa:adapter_pydantic ; lsa:ofLimit lsa:limit_MAX_MEMBERS ; lsa:boundValue 10000 .
+lsa:b_pyd_MAX_NUMBER_TOKEN a lsa:Binding ; lsa:ofAdapter lsa:adapter_pydantic ; lsa:ofLimit lsa:limit_MAX_NUMBER_TOKEN ; lsa:boundValue 64 .
+lsa:b_pyd_MAX_SAFE_INT a lsa:Binding ; lsa:ofAdapter lsa:adapter_pydantic ; lsa:ofLimit lsa:limit_MAX_SAFE_INT ; lsa:boundValue 9007199254740991 .
+
+# ---------------------------------------------------------------- bindings: toml
+lsa:b_toml_MAX_SOURCES a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_SOURCES ; lsa:boundValue 16 .
+lsa:b_toml_MAX_SOURCE_BYTES a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_SOURCE_BYTES ; lsa:boundValue 1048576 .
+lsa:b_toml_MAX_TOTAL_BYTES a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_TOTAL_BYTES ; lsa:boundValue 4194304 .
+lsa:b_toml_MAX_DEPTH a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_DEPTH ; lsa:boundValue 32 .
+lsa:b_toml_MAX_KEYS a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_KEYS ; lsa:boundValue 10000 .
+lsa:b_toml_MAX_ENV_VARS a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_ENV_VARS ; lsa:boundValue 256 .
+lsa:b_toml_MAX_ENV_VALUE_BYTES a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_ENV_VALUE_BYTES ; lsa:boundValue 4096 .
+lsa:b_toml_MAX_PATH_BYTES a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_PATH_BYTES ; lsa:boundValue 1024 .
+lsa:b_toml_MAX_COMPONENT_BYTES a lsa:Binding ; lsa:ofAdapter lsa:adapter_toml ; lsa:ofLimit lsa:limit_TOML_MAX_COMPONENT_BYTES ; lsa:boundValue 255 .
+
+# ---------------------------------------------------------------- admit-path order (size/empty before first wasm/decode use)
+lsa:step_rust_size a lsa:Step ; lsa:adapter lsa:adapter_rust_json ; lsa:stepKind "size_empty" ; lsa:stepOrder 1 ; lsa:stepName "empty_and_max_bytes" .
+lsa:step_rust_scan a lsa:Step ; lsa:adapter lsa:adapter_rust_json ; lsa:stepKind "first_use" ; lsa:stepOrder 2 ; lsa:stepName "parse_strict" .
+lsa:step_zod_size a lsa:Step ; lsa:adapter lsa:adapter_zod ; lsa:stepKind "size_empty" ; lsa:stepOrder 1 ; lsa:stepName "sizeOk" .
+lsa:step_zod_wasm a lsa:Step ; lsa:adapter lsa:adapter_zod ; lsa:stepKind "first_use" ; lsa:stepOrder 2 ; lsa:stepName "wasm_blake3_0x0501" .
+lsa:step_zod_scan a lsa:Step ; lsa:adapter lsa:adapter_zod ; lsa:stepKind "first_use" ; lsa:stepOrder 3 ; lsa:stepName "scanJsonBytes" .
+lsa:step_pyd_size a lsa:Step ; lsa:adapter lsa:adapter_pydantic ; lsa:stepKind "size_empty" ; lsa:stepOrder 1 ; lsa:stepName "size_ok" .
+lsa:step_pyd_wasm a lsa:Step ; lsa:adapter lsa:adapter_pydantic ; lsa:stepKind "first_use" ; lsa:stepOrder 2 ; lsa:stepName "wasm_blake3_0x0501" .
+lsa:step_pyd_scan a lsa:Step ; lsa:adapter lsa:adapter_pydantic ; lsa:stepKind "first_use" ; lsa:stepOrder 3 ; lsa:stepName "scan_json_bytes" .
+lsa:step_prisma_size a lsa:Step ; lsa:adapter lsa:adapter_prisma ; lsa:stepKind "size_empty" ; lsa:stepOrder 1 ; lsa:stepName "sizeOk" .
+lsa:step_prisma_wasm a lsa:Step ; lsa:adapter lsa:adapter_prisma ; lsa:stepKind "first_use" ; lsa:stepOrder 2 ; lsa:stepName "wasmReceipt" .
+lsa:step_prisma_lex a lsa:Step ; lsa:adapter lsa:adapter_prisma ; lsa:stepKind "first_use" ; lsa:stepOrder 3 ; lsa:stepName "lexSql" .
+lsa:step_openapi_size a lsa:Step ; lsa:adapter lsa:adapter_openapi ; lsa:stepKind "size_empty" ; lsa:stepOrder 1 ; lsa:stepName "sizeOk" .
+lsa:step_openapi_admit a lsa:Step ; lsa:adapter lsa:adapter_openapi ; lsa:stepKind "first_use" ; lsa:stepOrder 2 ; lsa:stepName "admitJsonBytes" .
+lsa:step_toml_size a lsa:Step ; lsa:adapter lsa:adapter_toml ; lsa:stepKind "size_empty" ; lsa:stepOrder 1 ; lsa:stepName "source_size_and_empty_over_all_sources" .
+lsa:step_toml_decode a lsa:Step ; lsa:adapter lsa:adapter_toml ; lsa:stepKind "first_use" ; lsa:stepOrder 2 ; lsa:stepName "utf8_decode_and_toml_parse" .
+
+# ---------------------------------------------------------------- toml SafeRelPath refusals (check order)
+lsa:pr_Empty a lsa:PathRefusal ; lsa:name "Empty" ; lsa:refusalOrder 1 .
+lsa:pr_TooLong a lsa:PathRefusal ; lsa:name "TooLong" ; lsa:refusalOrder 2 .
+lsa:pr_Nul a lsa:PathRefusal ; lsa:name "Nul" ; lsa:refusalOrder 3 .
+lsa:pr_WindowsVerbatim a lsa:PathRefusal ; lsa:name "WindowsVerbatim" ; lsa:refusalOrder 4 .
+lsa:pr_Backslash a lsa:PathRefusal ; lsa:name "Backslash" ; lsa:refusalOrder 5 .
+lsa:pr_Absolute a lsa:PathRefusal ; lsa:name "Absolute" ; lsa:refusalOrder 6 .
+lsa:pr_DriveLetter a lsa:PathRefusal ; lsa:name "DriveLetter" ; lsa:refusalOrder 7 .
+lsa:pr_EmptyComponent a lsa:PathRefusal ; lsa:name "EmptyComponent" ; lsa:refusalOrder 8 .
+lsa:pr_CurDir a lsa:PathRefusal ; lsa:name "CurDir" ; lsa:refusalOrder 9 .
+lsa:pr_ParentDir a lsa:PathRefusal ; lsa:name "ParentDir" ; lsa:refusalOrder 10 .
+lsa:pr_ComponentTooLong a lsa:PathRefusal ; lsa:name "ComponentTooLong" ; lsa:refusalOrder 11 .
+lsa:pr_BadChar a lsa:PathRefusal ; lsa:name "BadChar" ; lsa:refusalOrder 12 .
+
+# ---------------------------------------------------------------- falsifier vectors
+# payload = head + unit*count + mid + tailUnit*tailCount + tail. Boundary pairs (at / over) per limit.
+lsa:vec_bytes_over a lsa:Vector ; lsa:vectorId "V-BYTES-OVER" ; lsa:falsifies lsa:limit_MAX_BYTES ; lsa:expect "refuse" ;
+    lsa:head "{" ; lsa:unit " " ; lsa:count 1048576 ; lsa:tail "}" ; lsa:note "1048578 bytes; refused on size before any wasm call." .
+lsa:vec_bytes_at a lsa:Vector ; lsa:vectorId "V-BYTES-AT" ; lsa:falsifies lsa:limit_MAX_BYTES ; lsa:expect "accept" ;
+    lsa:head "{" ; lsa:unit " " ; lsa:count 1048574 ; lsa:tail "}" ; lsa:note "exactly 1048576 bytes." .
+lsa:vec_depth_over a lsa:Vector ; lsa:vectorId "V-DEPTH-OVER" ; lsa:falsifies lsa:limit_MAX_DEPTH ; lsa:expect "refuse" ;
+    lsa:head "" ; lsa:unit "{\"a\":" ; lsa:count 33 ; lsa:mid "1" ; lsa:tailUnit "}" ; lsa:tailCount 33 ; lsa:tail "" ;
+    lsa:note "33 nested objects, scalar leaf included; refused by every scanner (rust: leaf at depth 34>32; TS/py: leaf at depth 33>32)." .
+lsa:vec_depth_rust_only_over a lsa:Vector ; lsa:vectorId "V-DEPTH-RUST-ONLY-OVER" ; lsa:falsifies lsa:limit_MAX_DEPTH ; lsa:expect "split" ;
+    lsa:expectRust "refuse" ; lsa:expectTs "accept" ; lsa:expectPython "accept" ;
+    lsa:head "" ; lsa:unit "{\"a\":" ; lsa:count 32 ; lsa:mid "1" ; lsa:tailUnit "}" ; lsa:tailCount 32 ; lsa:tail "" ;
+    lsa:note "32 nested objects, scalar leaf included; rust (depth from 1) puts the leaf at depth 33>32 and refuses, TS/py (depth from 0) put it at 32 and accept." .
+lsa:vec_depth_at a lsa:Vector ; lsa:vectorId "V-DEPTH-AT" ; lsa:falsifies lsa:limit_MAX_DEPTH ; lsa:expect "accept" ;
+    lsa:head "" ; lsa:unit "{\"a\":" ; lsa:count 31 ; lsa:mid "1" ; lsa:tailUnit "}" ; lsa:tailCount 31 ; lsa:tail "" ;
+    lsa:note "31 nested objects, scalar leaf included; accepted by every scanner (rust: leaf at depth 32<=32; TS/py: leaf at depth 31)." .
+lsa:vec_string_over a lsa:Vector ; lsa:vectorId "V-STRING-OVER" ; lsa:falsifies lsa:limit_MAX_STRING ; lsa:expect "refuse" ;
+    lsa:head "{\"k\":\"" ; lsa:unit "a" ; lsa:count 4097 ; lsa:tail "\"}" ; lsa:note "4097 ASCII characters." .
+lsa:vec_string_at a lsa:Vector ; lsa:vectorId "V-STRING-AT" ; lsa:falsifies lsa:limit_MAX_STRING ; lsa:expect "accept" ;
+    lsa:head "{\"k\":\"" ; lsa:unit "a" ; lsa:count 4096 ; lsa:tail "\"}" ; lsa:note "4096 ASCII characters." .
+lsa:vec_string_multibyte a lsa:Vector ; lsa:vectorId "V-STRING-MULTIBYTE" ; lsa:falsifies lsa:limit_MAX_STRING ; lsa:expect "split" ;
+    lsa:expectRust "refuse" ; lsa:expectTs "accept" ; lsa:expectPython "accept" ;
+    lsa:head "{\"k\":\"" ; lsa:unit "é" ; lsa:count 2049 ; lsa:tail "\"}" ;
+    lsa:note "2049 x U+00E9: 4098 UTF-8 bytes (rust counts bytes: refuse) but 2049 UTF-16 units (TS/py: accept)." .
+lsa:vec_members_over a lsa:Vector ; lsa:vectorId "V-MEMBERS-OVER" ; lsa:falsifies lsa:limit_MAX_MEMBERS ; lsa:expect "refuse" ;
+    lsa:head "{\"a\":[" ; lsa:unit "1," ; lsa:count 10000 ; lsa:mid "1" ; lsa:tail "]}" ; lsa:note "array of 10001 items." .
+lsa:vec_members_at a lsa:Vector ; lsa:vectorId "V-MEMBERS-AT" ; lsa:falsifies lsa:limit_MAX_MEMBERS ; lsa:expect "accept" ;
+    lsa:head "{\"a\":[" ; lsa:unit "1," ; lsa:count 9999 ; lsa:mid "1" ; lsa:tail "]}" ; lsa:note "array of 10000 items." .
+lsa:vec_numtok_over a lsa:Vector ; lsa:vectorId "V-NUMTOK-OVER" ; lsa:falsifies lsa:limit_MAX_NUMBER_TOKEN ; lsa:expect "refuse" ;
+    lsa:head "{\"a\":0." ; lsa:unit "0" ; lsa:count 63 ; lsa:tail "}" ; lsa:note "65 character number token (0. plus 63 zeros)." .
+lsa:vec_numtok_at a lsa:Vector ; lsa:vectorId "V-NUMTOK-AT" ; lsa:falsifies lsa:limit_MAX_NUMBER_TOKEN ; lsa:expect "accept" ;
+    lsa:head "{\"a\":0." ; lsa:unit "0" ; lsa:count 62 ; lsa:tail "}" ; lsa:note "64 character number token (0. plus 62 zeros)." .
+lsa:vec_safeint_over a lsa:Vector ; lsa:vectorId "V-SAFEINT-OVER" ; lsa:falsifies lsa:limit_MAX_SAFE_INT ; lsa:expect "refuse" ;
+    lsa:head "{\"a\":9007199254740992}" ; lsa:note "2^53." .
+lsa:vec_safeint_at a lsa:Vector ; lsa:vectorId "V-SAFEINT-AT" ; lsa:falsifies lsa:limit_MAX_SAFE_INT ; lsa:expect "accept" ;
+    lsa:head "{\"a\":9007199254740991}" ; lsa:note "2^53-1." .
+
+lsa:vec_key_proto a lsa:Vector ; lsa:vectorId "V-KEY-PROTO" ; lsa:falsifiesKey lsa:key_proto ; lsa:expect "refuse" ;
+    lsa:head "{\"__proto__\":1}" .
+lsa:vec_key_proto_esc a lsa:Vector ; lsa:vectorId "V-KEY-PROTO-ESC" ; lsa:falsifiesKey lsa:key_proto ; lsa:expect "refuse" ;
+    lsa:head "{\"\\u005f\\u005fproto\\u005f\\u005f\":1}" ; lsa:note "key spelled with JSON escapes; caught after unescaping." .
+lsa:vec_key_constructor a lsa:Vector ; lsa:vectorId "V-KEY-CONSTRUCTOR" ; lsa:falsifiesKey lsa:key_constructor ; lsa:expect "refuse" ;
+    lsa:head "{\"constructor\":1}" .
+lsa:vec_key_prototype a lsa:Vector ; lsa:vectorId "V-KEY-PROTOTYPE" ; lsa:falsifiesKey lsa:key_prototype ; lsa:expect "refuse" ;
+    lsa:head "{\"prototype\":1}" .

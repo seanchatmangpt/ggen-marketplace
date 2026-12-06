@@ -17,12 +17,26 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import atexit
 import datetime
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+_WORKDIR: Path | None = None
+
+
+def _private_workdir() -> Path:
+    """One mode-0700 temp dir per run (mkdtemp); removed at exit."""
+    global _WORKDIR
+    if _WORKDIR is None:
+        _WORKDIR = Path(tempfile.mkdtemp(prefix="admit_wg_"))
+        atexit.register(shutil.rmtree, str(_WORKDIR), True)
+    return _WORKDIR
 
 from rdflib import Graph, Namespace, RDF, RDFS
 from rdflib.term import Literal
@@ -311,9 +325,11 @@ def main() -> int:
             meta["workgraph"] = str(workgraph)
             extraction_meta[ident] = meta
             payload.append(m)
-        json_path = Path(f"/tmp/admit_wg_{repo}.json")
+        workdir = _private_workdir()
+        safe_repo = "".join(c if (c.isalnum() or c in "._-") else "_" for c in str(repo))
+        json_path = workdir / f"admit_wg_{safe_repo}.json"
         json_path.write_text(json.dumps(payload))
-        runner = Path("/tmp/admit_wg_runner.exs")
+        runner = workdir / "admit_wg_runner.exs"
         runner.write_text(RUNNER_EXS)
         env = dict(os.environ)
         env["MIX_BUILD_ROOT"] = BUILD_ROOT

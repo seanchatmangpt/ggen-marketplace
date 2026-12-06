@@ -1,0 +1,45 @@
+# MESSAGE: chunk profile consistency. qrCapacity <= 2953, payloadPerChunk = qrCapacity - headerBytes,
+# payloadPerChunk >= 1, headerBytes equals the Relay chunkHeaderBytes, fountain overhead declared.
+# Empty ChunkProfile family fires PROFILE_COUNT_LT_1 (anti-vacuity). Any row is a refusal.
+PREFIX aqr: <https://fmam.dev/ns/airgap-qr-relay#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?p) AS ?n) WHERE { ?p a aqr:ChunkProfile } }
+    FILTER(?n < 1)
+    BIND("PROFILE_COUNT_LT_1" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?p a aqr:ChunkProfile .
+    FILTER NOT EXISTS { ?p aqr:qrCapacity ?a ; aqr:headerBytes ?h ; aqr:payloadPerChunk ?pp }
+    BIND("PROFILE_INCOMPLETE" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aqr:ChunkProfile ; aqr:qrCapacity ?a .
+    FILTER(?a > 2953)
+    BIND("QR_CAPACITY_OVER_2953" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aqr:ChunkProfile ; aqr:qrCapacity ?a ; aqr:headerBytes ?h ; aqr:payloadPerChunk ?pp .
+    FILTER(?pp != ?a - ?h)
+    BIND("PAYLOAD_NE_CAPACITY_MINUS_HEADER" AS ?violation)
+    BIND(CONCAT(STR(?p), " payload=", STR(?pp), " expected=", STR(?a - ?h)) AS ?detail)
+  } UNION {
+    ?p a aqr:ChunkProfile ; aqr:payloadPerChunk ?pp .
+    FILTER(?pp < 1)
+    BIND("PAYLOAD_NOT_POSITIVE" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aqr:ChunkProfile ; aqr:headerBytes ?h .
+    ?rl a aqr:Relay ; aqr:chunkHeaderBytes ?rh .
+    FILTER(?h != ?rh)
+    BIND("PROFILE_HEADER_NE_RELAY_HEADER" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  } UNION {
+    ?p a aqr:ChunkProfile .
+    FILTER NOT EXISTS { ?p aqr:fountainOverheadPct ?o }
+    BIND("FOUNTAIN_OVERHEAD_MISSING" AS ?violation)
+    BIND(STR(?p) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

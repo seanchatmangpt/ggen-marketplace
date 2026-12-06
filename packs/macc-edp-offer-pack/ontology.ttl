@@ -1,0 +1,101 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix odrl: <http://www.w3.org/ns/odrl/2/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema: <https://schema.org/> .
+@prefix meo: <https://fmam.dev/ns/macc-edp-offer#> .
+
+# Source of truth for the private-offer projection. Provenance (not an equality claim):
+#  - offer/duty shape: revops-aleph-2027-pack/offers/macc_edp_private_offer.ttl
+#  - provider labels, commit programs, "fmam-marketplace-offer-1" JSON shape, FMUM_LEN=280:
+#    fmam/crates/fmam-cli/src/marketplace.rs
+#  - seal law / license URN urn:fmam:license:p28-sil:v3.0-universal: fmam/crates/fmam-gaps/src/offer_gate.rs
+# Eligibility for commit drawdown is a CLAIM: only the marketplace (Azure / AWS) can verify it.
+# Price slots are UNSET until a sourced price is supplied; this pack never mints a price.
+
+# ---------------------------------------------------------------- classes
+meo:PrivateOffer a rdfs:Class ; rdfs:label "PrivateOffer" ;
+    rdfs:comment "A marketplace private offer; also an odrl:Offer. Subject IRI is the offer URN." .
+meo:Meter a rdfs:Class ; rdfs:label "Meter" ;
+    rdfs:comment "The FMUM sealed usage counter carried as a fixed-size witness." .
+meo:SettlementClock a rdfs:Class ; rdfs:label "SettlementClock" ;
+    rdfs:comment "Weekly settlement cadence." .
+
+# ---------------------------------------------------------------- properties
+meo:marketplace a rdf:Property ; rdfs:comment "azure | aws." .
+meo:provider a rdf:Property ; rdfs:comment "marketplace.rs Provider label: azure_macc | aws_edp." .
+meo:commitProgram a rdf:Property ; rdfs:comment "marketplace.rs commit_program string." .
+meo:commitDrawdownEligible a rdf:Property ; rdfs:range xsd:boolean ;
+    rdfs:comment "Boolean CLAIM that spend counts toward the commit. Verified by the marketplace, not by this pack." .
+meo:eligibilityVerifiedBy a rdf:Property ;
+    rdfs:comment "Must be the literal marketplace. Any other value is a self-verification refusal." .
+meo:termEnd a rdf:Property ; rdfs:range xsd:dateTime ; rdfs:comment "End of the offer term (ODRL dateTime lt bound)." .
+meo:priceState a rdf:Property ; rdfs:comment "UNSET | SOURCED." .
+meo:flatRateUsdCents a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Only present when priceState is SOURCED." .
+meo:priceSource a rdf:Property ; rdfs:comment "IRI of the document that sources the price. Required when SOURCED." .
+meo:meter a rdf:Property ; rdfs:range meo:Meter .
+meo:settlementClock a rdf:Property ; rdfs:range meo:SettlementClock .
+meo:name a rdf:Property ; rdfs:comment "Meter name." .
+meo:sizeBytes a rdf:Property ; rdfs:range xsd:integer ; rdfs:comment "Meter witness size in bytes." .
+meo:weekday a rdf:Property ; rdfs:comment "schema:Monday for the settlement clock." .
+meo:repeatFrequency a rdf:Property ; rdfs:comment "ISO 8601 duration, P1W." .
+
+# ---------------------------------------------------------------- instances
+<urn:fmam:pack:macc-edp-offer-pack:meter:fmum> a meo:Meter ;
+    meo:name "FMUM" ;
+    meo:sizeBytes 280 .
+
+<urn:fmam:pack:macc-edp-offer-pack:clock:monday> a meo:SettlementClock ;
+    meo:weekday schema:Monday ;
+    meo:repeatFrequency "P1W" .
+
+<urn:fmam:pack:macc-edp-offer-pack:azure-macc-private-offer> a meo:PrivateOffer , odrl:Offer ;
+    odrl:uid <urn:fmam:pack:macc-edp-offer-pack:azure-macc-private-offer> ;
+    odrl:assigner <urn:fmam:party:aleph-vendor> ;
+    meo:marketplace "azure" ;
+    meo:provider "azure_macc" ;
+    meo:commitProgram "microsoft_azure_consumption_commitment" ;
+    meo:commitDrawdownEligible true ;
+    meo:eligibilityVerifiedBy "marketplace" ;
+    meo:termEnd "2027-01-12T00:00:00Z"^^xsd:dateTime ;
+    meo:priceState "UNSET" ;
+    meo:meter <urn:fmam:pack:macc-edp-offer-pack:meter:fmum> ;
+    meo:settlementClock <urn:fmam:pack:macc-edp-offer-pack:clock:monday> ;
+    odrl:permission [
+        a odrl:Permission ;
+        odrl:action odrl:use ;
+        odrl:target <urn:fmam:asset:local-bi-workload> ;
+        odrl:duty [
+            a odrl:Duty ;
+            odrl:action odrl:inform ;
+            dcterms:description "Every Monday the operator reviews burn against the commit and issues a stop-work notice on any workload without a lawful permission." ;
+            schema:repeatFrequency "P1W" ;
+            schema:byDay schema:Monday
+        ]
+    ] .
+
+<urn:fmam:pack:macc-edp-offer-pack:aws-edp-private-offer> a meo:PrivateOffer , odrl:Offer ;
+    odrl:uid <urn:fmam:pack:macc-edp-offer-pack:aws-edp-private-offer> ;
+    odrl:assigner <urn:fmam:party:aleph-vendor> ;
+    meo:marketplace "aws" ;
+    meo:provider "aws_edp" ;
+    meo:commitProgram "aws_enterprise_discount_program" ;
+    meo:commitDrawdownEligible true ;
+    meo:eligibilityVerifiedBy "marketplace" ;
+    meo:termEnd "2027-01-12T00:00:00Z"^^xsd:dateTime ;
+    meo:priceState "UNSET" ;
+    meo:meter <urn:fmam:pack:macc-edp-offer-pack:meter:fmum> ;
+    meo:settlementClock <urn:fmam:pack:macc-edp-offer-pack:clock:monday> ;
+    odrl:permission [
+        a odrl:Permission ;
+        odrl:action odrl:use ;
+        odrl:target <urn:fmam:asset:local-bi-workload> ;
+        odrl:duty [
+            a odrl:Duty ;
+            odrl:action odrl:inform ;
+            dcterms:description "Every Monday the operator reviews burn against the commit and issues a stop-work notice on any workload without a lawful permission." ;
+            schema:repeatFrequency "P1W" ;
+            schema:byDay schema:Monday
+        ]
+    ] .

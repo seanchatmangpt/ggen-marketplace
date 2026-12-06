@@ -1,0 +1,43 @@
+# MESSAGE: every mut:Mutant (ACTIVE or PENDING_TARGET) carries the fields the registry template requires: non-empty repoRoot, relPath, status, killCmd, expectedSignature, and a compileKill value. A mutant missing any of them would not manufacture. Any row is a refusal.
+# Anti-vacuity: an empty Mutant family fires NO_MUTANTS.
+PREFIX mut: <https://fmam.dev/ns/mutation-court#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:repoRoot ?v . FILTER(STRLEN(STR(?v)) > 0) }
+    BIND("MISSING_REPOROOT" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:relPath ?v . FILTER(STRLEN(STR(?v)) > 0) }
+    BIND("MISSING_RELPATH" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:status ?v . FILTER(STRLEN(STR(?v)) > 0) }
+    BIND("MISSING_STATUS" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:killCmd ?v . FILTER(STRLEN(STR(?v)) > 0) }
+    BIND("MISSING_KILLCMD" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:expectedSignature ?v . FILTER(STRLEN(STR(?v)) > 0) }
+    BIND("MISSING_EXPECTEDSIGNATURE" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?m a mut:Mutant .
+    FILTER NOT EXISTS { ?m mut:compileKill ?v }
+    BIND("MISSING_COMPILEKILL" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    { SELECT (COUNT(DISTINCT ?m) AS ?n) WHERE { ?m a mut:Mutant } }
+    FILTER(?n = 0)
+    BIND("NO_MUTANTS" AS ?violation)
+    BIND("0" AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

@@ -1,0 +1,33 @@
+# MESSAGE: each capability maps to exactly one resource, and every resource carries at least one
+# capability. The COUNT sub-select always yields a row, so an empty Capability family fires
+# CAPABILITY_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX ahx: <https://fmam.dev/ns/ash-host-projection#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a ahx:Capability } }
+    FILTER(?n = 0)
+    BIND("CAPABILITY_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a ahx:Capability .
+    FILTER NOT EXISTS { ?c ahx:onResource ?r }
+    BIND("CAPABILITY_WITHOUT_RESOURCE" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    { SELECT ?c (COUNT(DISTINCT ?r) AS ?k) WHERE { ?c a ahx:Capability ; ahx:onResource ?r } GROUP BY ?c HAVING (COUNT(DISTINCT ?r) > 1) }
+    BIND("CAPABILITY_MULTI_RESOURCE" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a ahx:Capability ; ahx:onResource ?r .
+    FILTER NOT EXISTS { ?r a ahx:Resource }
+    BIND("CAPABILITY_TARGET_NOT_RESOURCE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  } UNION {
+    ?r a ahx:Resource .
+    FILTER NOT EXISTS { ?c a ahx:Capability ; ahx:onResource ?r }
+    BIND("RESOURCE_WITHOUT_CAPABILITY" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

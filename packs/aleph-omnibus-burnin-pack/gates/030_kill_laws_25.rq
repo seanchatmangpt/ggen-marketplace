@@ -1,0 +1,18 @@
+# MESSAGE: exactly 25 instant-kill laws. The COUNT sub-select always yields a row,
+# so an empty KillLaw family fires KILL_LAW_COUNT_NOT_25 (anti-vacuity branch).
+PREFIX bio: <https://fmam.dev/ns/aleph-omnibus-burnin#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?k) AS ?n) WHERE { ?k a bio:KillLaw } }
+    FILTER(?n != 25)
+    BIND("KILL_LAW_COUNT_NOT_25" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?k a bio:KillLaw .
+    FILTER NOT EXISTS { ?k bio:code ?c }
+    BIND("KILL_LAW_WITHOUT_CODE" AS ?violation)
+    BIND(STR(?k) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

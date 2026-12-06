@@ -11,6 +11,9 @@ permissions:
 jobs:
   chicago-kind-court:
     runs-on: ubuntu-latest
+    env:
+      AAIF_CHICAGO_TRACE_DB: ${{ runner.temp }}/aaif_chicago_trace.db
+      WASM_CHICAGO_TRACE_DB: ${{ runner.temp }}/wasm_chicago_trace.db
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,10 +26,15 @@ jobs:
 
       - name: Install Kind & Gateway API Tools
         run: |
-          curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.24.0/kind-linux-amd64
+          set -euo pipefail
+          KIND_VERSION=v0.24.0
+          KUBECTL_VERSION=v1.31.0
+          curl -fsSLo ./kind "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64"
+          echo "b89aada5a39d620da3fcd16435b7f28d858927dd53f92cbac77686b0588b600d  ./kind" | sha256sum -c -
           chmod +x ./kind
           sudo mv ./kind /usr/local/bin/kind
-          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          curl -fsSLo ./kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "7c27adc64a84d1c0cc3dcf7bf4b6e916cc00f3f576a2dbac51b318d926032437  ./kubectl" | sha256sum -c -
           chmod +x ./kubectl
           sudo mv ./kubectl /usr/local/bin/kubectl
 
@@ -47,12 +55,13 @@ jobs:
       - name: Validate IEEE OCEL v2 Database Integrity (AAIF & WASM Traces)
         run: |
           /opt/court-venv/bin/python -c "
+          import os
           import sqlite3
           from pathlib import Path
 
           traces = [
-              ('/tmp/aaif_chicago_trace.sqlite', 'AAIF Enterprise'),
-              ('/tmp/wasm_chicago_trace.sqlite', 'Rust WASI / Wasmex')
+              (os.environ['AAIF_CHICAGO_TRACE_DB'], 'AAIF Enterprise'),
+              (os.environ['WASM_CHICAGO_TRACE_DB'], 'Rust WASI / Wasmex')
           ]
 
           for db_path_str, name in traces:

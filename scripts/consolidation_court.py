@@ -55,7 +55,7 @@ v2 adds a second, primary diff dimension — **vocabulary correspondence**
 
 - **Instance diff** (what v1 measured, kept and reported unchanged as
   `ontology_diff`/`ontology_conflict` per pair): raw (s, p, o) triple-set
-  overlap via `rdflib` if importable, else a line-normalized fallback.
+  overlap via `rdflib` (required; absent rdflib is refused, exit 3).
   Two packs' *instance data* differing is EXPECTED and is not evidence
   against a shared kernel — it is reported for transparency, not used to
   compute the verdict.
@@ -65,10 +65,9 @@ v2 adds a second, primary diff dimension — **vocabulary correspondence**
   `rdf:type` class and every predicate used, prefix/namespace-stripped
   before comparison. Two packs sharing real classes/predicates under
   different namespaces now correctly show `common > 0`. Only available
-  when `rdflib` is importable (namespace-aware parsing is required); if
-  unavailable, `vocabulary_diff` is `null` per pair and the verdict falls
-  back to the old instance-only rule, explicitly flagged in
-  `diff_method.vocabulary_fallback_to_instance_only`.
+  with `rdflib` (namespace-aware parsing is required). If `rdflib` is
+  missing, the CLI refuses with LOUD_SKIP and exit code 3; there is no
+  instance-only fallback.
 
 Verdict rule (stated exactly — vocabulary correspondence is now the
 PRIMARY signal, since "does this family share a kernel ontology" is a
@@ -262,7 +261,7 @@ def pack_profile(directory: Path) -> str:
 
 
 def normalized_line_set(paths: tuple[Path, ...]) -> frozenset[str]:
-    """Fallback line-normalized set: non-blank, non-comment (#-prefixed),
+    """Line-normalized set: non-blank, non-comment (#-prefixed),
     whitespace-stripped lines, unioned across all given files.
     """
     lines: set[str] = set()
@@ -270,7 +269,7 @@ def normalized_line_set(paths: tuple[Path, ...]) -> frozenset[str]:
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
-            raise SystemExit(refusal("FILE_UNREADABLE", f"{path}:{exc})")) from exc
+            raise SystemExit(refusal("FILE_UNREADABLE", f"{path}:{exc}")) from exc
         for raw in text.splitlines():
             stripped = raw.strip()
             if not stripped or stripped.startswith("#"):
@@ -424,12 +423,15 @@ def pair_key(a: str, b: str) -> str:
     return f"{a}__{b}"
 
 
+class RdflibMissing(RuntimeError):
+    """Raised by run() when the required rdflib prerequisite is absent."""
+
+
 def run(family_toml: Path) -> dict[str, Any]:
+    if not RDFLIB_AVAILABLE:
+        raise RdflibMissing("missing prerequisite python module 'rdflib'")
     family_name, kernel_candidate, member_names = load_family(family_toml)
     members = {name: load_member(name) for name in member_names}
-
-    diff_method_ontology = "rdflib_triple_set" if RDFLIB_AVAILABLE else "line_normalized_triple_set"
-    vocabulary_fallback_to_instance_only = not RDFLIB_AVAILABLE
 
     pairs_report: dict[str, Any] = {}
     instance_conflicts = 0
@@ -440,30 +442,17 @@ def run(family_toml: Path) -> dict[str, Any]:
         total_pairs += 1
         a, b = members[a_name], members[b_name]
 
-        if RDFLIB_AVAILABLE:
-            onto_a = rdf_triple_set(a.ontologies)
-            onto_b = rdf_triple_set(b.ontologies)
-        else:
-            onto_a = normalized_line_set(a.ontologies)
-            onto_b = normalized_line_set(b.ontologies)
+        onto_a = rdf_triple_set(a.ontologies)
+        onto_b = rdf_triple_set(b.ontologies)
         onto_diff = diff_summary(onto_a, onto_b)
         onto_conflicts = onto_diff["only_a"] > 0 and onto_diff["only_b"] > 0
         if onto_conflicts:
             instance_conflicts += 1
 
-        vocab_diff: dict[str, Any] | None = None
-        vocab_shared = False
-        if RDFLIB_AVAILABLE:
-            vocab_a = rdf_vocabulary_set(a.ontologies)
-            vocab_b = rdf_vocabulary_set(b.ontologies)
-            vocab_diff = diff_summary(vocab_a, vocab_b)
-            vocab_shared = vocab_diff["common"] > 0
-        else:
-            # No rdflib: cannot namespace-strip reliably. Fall back to the
-            # instance-only signal (inverted: "not conflicting" stands in
-            # for "shared"), explicitly flagged via
-            # vocabulary_fallback_to_instance_only above.
-            vocab_shared = not onto_conflicts
+        vocab_a = rdf_vocabulary_set(a.ontologies)
+        vocab_b = rdf_vocabulary_set(b.ontologies)
+        vocab_diff = diff_summary(vocab_a, vocab_b)
+        vocab_shared = vocab_diff["common"] > 0
         if vocab_shared:
             vocabulary_shared_pairs += 1
 
@@ -502,12 +491,11 @@ def run(family_toml: Path) -> dict[str, Any]:
         "members": sorted(member_names),
         "member_profiles": {name: members[name].profile for name in member_names},
         "diff_method": {
-            "ontology": diff_method_ontology,
-            "ontology_vocabulary": "namespace_stripped_class_predicate_set_v4_generic_and_tooling_excluded" if RDFLIB_AVAILABLE else None,
+            "ontology": "rdflib_triple_set",
+            "ontology_vocabulary": "namespace_stripped_class_predicate_set_v4_generic_and_tooling_excluded",
             "query": "line_normalized_text_set",
             "template": "line_normalized_text_set",
-            "rdflib_available": RDFLIB_AVAILABLE,
-            "vocabulary_fallback_to_instance_only": vocabulary_fallback_to_instance_only,
+            "rdflib_available": True,
         },
         "pairs": pairs_report,
         "total_pairs": total_pairs,
@@ -563,7 +551,14 @@ def main() -> int:
         print(refusal("FAMILY_TOML_MISSING", str(family_toml)), file=sys.stderr)
         return 2
 
-    report = run(family_toml)
+    try:
+        report = run(family_toml)
+    except RdflibMissing as exc:
+        # LOUD_SKIP (exit 3): no weaker fallback may yield a passing verdict.
+        sys.stderr.write(
+            f"LOUD_SKIP: {exc}; install with: pip install -r ci/requirements.txt\n"
+        )
+        return 3
     json.dump(report, sys.stdout, indent=2, sort_keys=True, ensure_ascii=False)
     sys.stdout.write("\n")
     return 0

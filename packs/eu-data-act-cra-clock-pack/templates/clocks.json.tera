@@ -1,0 +1,34 @@
+---
+to: "docs/clocks.json"
+force: true
+sparql:
+  clocks: |
+    PREFIX eda:  <https://ggen.dev/ns/eda#>
+    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+    SELECT ?id ?regulation ?celex ?article ?bound ?value ?unit ?review WHERE {
+      ?c a eda:Clock ;
+         eda:clockId ?idLit ;
+         eda:regulation ?reg ;
+         eda:article ?articleLit ;
+         eda:bound ?boundLit ;
+         eda:value ?valueLit ;
+         eda:unit ?unitLit .
+      ?reg eda:celex ?celexLit ; rdfs:label ?regLabel .
+      OPTIONAL { ?c eda:needsLegalReview ?r }
+      BIND(STR(?idLit) AS ?id)
+      BIND(STR(?regLabel) AS ?regulation)
+      BIND(STR(?celexLit) AS ?celex)
+      BIND(STR(?articleLit) AS ?article)
+      BIND(STR(?boundLit) AS ?bound)
+      BIND(STR(?valueLit) AS ?value)
+      BIND(STR(?unitLit) AS ?unit)
+      BIND(COALESCE(STR(?r), "false") AS ?review)
+    }
+    ORDER BY ?celex ?id
+---
+{
+  "schema": "eu-data-act-cra-clock-pack/clocks/1",
+  "clocks": [
+{% for row in clocks %}    {"id": "{{ row.id }}", "celex": "{{ row.celex }}", "article": "{{ row.article }}", "bound": "{{ row.bound }}", "value": {{ row.value }}, "unit": "{{ row.unit }}", "needs_legal_review": {% if row.review == "true" %}true{% else %}false{% endif %}}{% if not loop.last %},{% endif %}
+{% endfor %}  ]
+}

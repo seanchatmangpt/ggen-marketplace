@@ -51,7 +51,12 @@ _spec.loader.exec_module(literal_scan)
 
 
 def sh(cmd, cwd, timeout=120):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    try:
+        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # typed refusal: callers see rc!=0 and the REFUSED:timeout marker
+        return subprocess.CompletedProcess(
+            cmd, 124, stdout="", stderr=f"REFUSED:timeout after {timeout}s: {cmd}")
 
 
 # ---------------------------------------------------------------- reference (independent of templates)
@@ -205,9 +210,7 @@ def derive_entries():
             "cur_hash": str(g.value(s, es.entryHash)),
             "cur_parent_hash": str(g.value(s, es.parentHash)),
         }
-    for s, e in entries.items():  # topological: parent before child
-        pass
-    done: dict = {}
+    done: dict = {}  # memoized; solve() recurses so parents resolve before children
 
     def solve(s):
         if s in done:
@@ -351,20 +354,41 @@ def check_golden(rep, freeze):
         EXPECTED.write_text("\n".join(ref) + "\n", encoding="utf-8")
     frozen = EXPECTED.read_text(encoding="utf-8").strip().split("\n") if EXPECTED.is_file() else None
     rep.line("ALIVE" if frozen == ref else "REFUSED", "golden:reference-vs-frozen", f"{len(ref)} lines")
+    if freeze:
+        rep.line("UNVERIFIED", "golden:freeze",
+                 "--freeze rewrote golden.expected from the in-process reference; "
+                 "the pinned comparison above is self-derived, not independent evidence")
     verified = []
+    any_refused = False
     for lang in LANGS:
-        r = res[lang]
-        if isinstance(r, str):
+        r = res.get(lang)
+        if r is None:
+            any_refused = True
+            rep.line("REFUSED", f"golden:{lang}", "no driver result recorded")
+        elif isinstance(r, str):
+            if not r.startswith("UNVERIFIED"):
+                any_refused = True
             rep.line("UNVERIFIED" if r.startswith("UNVERIFIED") else "REFUSED", f"golden:{lang}", r)
         elif r == ref:
             verified.append(lang)
             rep.line("ALIVE", f"golden:{lang}", "identical to reference on every op")
         else:
+            any_refused = True
             diff = [(i, a, b) for i, (a, b) in enumerate(zip(r, ref)) if a != b][:3]
             rep.line("REFUSED", f"golden:{lang}", f"diverges {diff} len {len(r)} vs {len(ref)}")
-    digests = {json.dumps(res[l]) for l in verified}
-    rep.line("ALIVE" if len(digests) <= 1 and verified else "REFUSED", "golden:cross-language",
-             f"identical chain digests across {verified}")
+    # Pinned reference = the committed golden.expected read from disk (never the
+    # in-process `ref`, which would make this check self-derived under --freeze).
+    if frozen is None:
+        rep.line("REFUSED", "golden:cross-language", "no pinned golden.expected to compare against")
+    else:
+        matching = [l for l in verified if res[l] == frozen]
+        if not verified:
+            standing = "REFUSED" if any_refused else "UNVERIFIED"
+            detail = "no language verified against the reference"
+        else:
+            standing = "ALIVE" if matching == verified else "REFUSED"
+            detail = f"chain digests equal pinned golden.expected across {verified}"
+        rep.line(standing, "golden:cross-language", detail)
 
 
 def check_blake(rep):
@@ -383,6 +407,10 @@ def check_blake(rep):
         r = sh(["python3", "driver.py", "golden.vec"], consumer)
     ref = reference_run(VEC.read_text(encoding="utf-8"), "blake2b256")
     py_ok = r.returncode == 0 and r.stdout.strip().split("\n") == ref
+    missing = [l for l in ("py", "ts", "rs", "ex") if l not in outs]
+    if missing:
+        rep.line("REFUSED", "blake2b", f"missing rendered outputs for {missing}")
+        return
     others_sha = all('"sha256"' in outs[l] for l in ("ts", "rs", "ex")) and 'ALGORITHM = "blake2b256"' in outs["py"]
     rep.line("ALIVE" if py_ok and others_sha else "REFUSED", "blake2b",
              f"py digests==blake2b(32) reference: {py_ok}; ts/rs/ex remain sha256: {others_sha}")
@@ -421,7 +449,11 @@ def check_mutation(rep):
 
 
 def b3(data: str) -> str:
-    return subprocess.run(["b3sum", "--no-names"], input=data.encode(), capture_output=True, timeout=300).stdout.decode().strip()
+    # callers (check_affidavit) have already confirmed b3sum is on PATH
+    r = subprocess.run(["b3sum", "--no-names"], input=data.encode(), capture_output=True, timeout=300)
+    if r.returncode != 0:
+        raise RuntimeError(f"b3sum failed rc={r.returncode}: {r.stderr.decode()[-200:]}")
+    return r.stdout.decode().strip()
 
 
 def check_affidavit(rep):
@@ -470,7 +502,9 @@ def check_affidavit(rep):
     assert aff(events) != ours(events)
     for k, (a, o) in diffs.items():
         rep.line("DIFF", f"affidavit:{k}", f"affidavit={a} | es-chain={o}")
-    rep.line("UNVERIFIED", "affidavit:model-fidelity", "affidavit rule modelled from reference chain.rs, not executed")
+    # Informational scope note, not a tool-absence UNVERIFIED: it must not gate the exit code.
+    print(f"{'INFO':10} affidavit:model-fidelity: affidavit rule modelled from reference chain.rs, "
+          "not executed against the crate")
 
 
 def main():
@@ -493,9 +527,9 @@ def main():
     if rep.failed:
         return 1
     if rep.unverified and not a.allow_unverified:
-        print("FAIL: verifier tool absence left checks UNVERIFIED: " + ", ".join(rep.unverified))
+        print("LOUD_SKIP: verifier tool absence left checks UNVERIFIED: " + ", ".join(rep.unverified))
         print("      install the missing tools, or pass --allow-unverified to run degraded (NOT in CI)")
-        return 2
+        return 3
     if rep.unverified:
         print("UNVERIFIED-GATE-OPEN: degraded run admitted missing-verifier checks: " + ", ".join(rep.unverified))
     return 0

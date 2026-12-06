@@ -1,0 +1,34 @@
+# MESSAGE: every PrivateOffer references a Meter named FMUM of exactly 280 bytes (marketplace.rs
+# FMUM_LEN) and a SettlementClock whose weekday is schema:Monday. Any row is a refusal.
+PREFIX meo:    <https://fmam.dev/ns/macc-edp-offer#>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?violation ?detail WHERE {
+  {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:meter ?m }
+    BIND("METER_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:meter ?m .
+    FILTER NOT EXISTS { ?m a meo:Meter ; meo:name "FMUM" }
+    BIND("METER_NOT_FMUM" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:meter ?m .
+    FILTER NOT EXISTS { ?m meo:sizeBytes 280 }
+    BIND("METER_SIZE_NOT_280" AS ?violation)
+    BIND(STR(?m) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer .
+    FILTER NOT EXISTS { ?o meo:settlementClock ?c }
+    BIND("SETTLEMENT_CLOCK_MISSING" AS ?violation)
+    BIND(STR(?o) AS ?detail)
+  } UNION {
+    ?o a meo:PrivateOffer ; meo:settlementClock ?c .
+    FILTER NOT EXISTS { ?c a meo:SettlementClock ; meo:weekday schema:Monday }
+    BIND("SETTLEMENT_CLOCK_NOT_MONDAY" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

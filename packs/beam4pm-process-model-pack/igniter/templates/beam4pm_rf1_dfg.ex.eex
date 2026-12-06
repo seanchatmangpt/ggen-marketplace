@@ -75,7 +75,7 @@ defmodule BeamPM.RF1.DfgOracleBridge do
     File.write!(payload_file, payload)
 
     sh = System.find_executable("sh") || raise "rf1-dfg-oracle bridge: \"sh\" not found on PATH"
-    cmd = "#{oracle_bin} < #{payload_file} 2>&1"
+    cmd = "#{shell_quote(oracle_bin)} < #{shell_quote(payload_file)} 2>&1"
 
     port =
       Port.open({:spawn_executable, sh}, [
@@ -90,6 +90,9 @@ defmodule BeamPM.RF1.DfgOracleBridge do
     File.rm(payload_file)
     result
   end
+
+  @doc false
+  def shell_quote(s), do: "'" <> String.replace(s, "'", "'\\''") <> "'"
 
   defp collect(port, acc, timeout) do
     receive do
@@ -666,7 +669,8 @@ defmodule BeamPM.RF1.DfgDiscovery do
       "falsify" => nil,
       "replay" => %{
         "oracle_bin" => paths.oracle_bin,
-        "invocation" => "sh -c \"#{paths.oracle_bin} < <payload.json> 2>&1\"",
+        "invocation" =>
+          "sh -c \"#{DfgOracleBridge.shell_quote(paths.oracle_bin)} < <payload.json> 2>&1\"",
         "payload" => JSON.encode!(%{"op" => "dfg_discover", "xes_path" => dataset})
       }
     }
@@ -696,7 +700,8 @@ defmodule BeamPM.RF1.DfgDiscovery do
       },
       "replay" => %{
         "oracle_bin" => paths.oracle_bin,
-        "invocation" => "sh -c \"#{paths.oracle_bin} < <payload.json> 2>&1\""
+        "invocation" =>
+          "sh -c \"#{DfgOracleBridge.shell_quote(paths.oracle_bin)} < <payload.json> 2>&1\""
       }
     }
 

@@ -1,0 +1,40 @@
+# MESSAGE: every hrc:Cartridge has a version, owns at least one rule, and carries the digest
+# placeholder "COMPUTED_AT_RUNTIME" (a baked digest is refused: the digest is computed at runtime
+# over the exact cartridge bytes). Every hrc:Rule belongs to a cartridge. Empty Cartridge family
+# fires CARTRIDGE_COUNT_ZERO (anti-vacuity branch). Any row is a refusal.
+PREFIX hrc: <https://fmam.dev/ns/hypothetical-rule-cartridge#>
+
+SELECT ?violation ?detail WHERE {
+  {
+    { SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE { ?c a hrc:Cartridge } }
+    FILTER(?n = 0)
+    BIND("CARTRIDGE_COUNT_ZERO" AS ?violation)
+    BIND(STR(?n) AS ?detail)
+  } UNION {
+    ?c a hrc:Cartridge .
+    FILTER NOT EXISTS { ?c hrc:version ?v }
+    BIND("CARTRIDGE_WITHOUT_VERSION" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a hrc:Cartridge .
+    FILTER NOT EXISTS { ?c hrc:hasRule ?r }
+    BIND("CARTRIDGE_WITHOUT_RULES" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a hrc:Cartridge .
+    FILTER NOT EXISTS { ?c hrc:digestPlaceholder ?d }
+    BIND("CARTRIDGE_WITHOUT_DIGEST_PLACEHOLDER" AS ?violation)
+    BIND(STR(?c) AS ?detail)
+  } UNION {
+    ?c a hrc:Cartridge ; hrc:digestPlaceholder ?d .
+    FILTER(STR(?d) != "COMPUTED_AT_RUNTIME")
+    BIND("CARTRIDGE_DIGEST_NOT_PLACEHOLDER" AS ?violation)
+    BIND(CONCAT(STR(?c), " digest=", STR(?d)) AS ?detail)
+  } UNION {
+    ?r a hrc:Rule .
+    FILTER NOT EXISTS { ?c a hrc:Cartridge ; hrc:hasRule ?r }
+    BIND("ORPHAN_RULE" AS ?violation)
+    BIND(STR(?r) AS ?detail)
+  }
+}
+ORDER BY ?violation ?detail

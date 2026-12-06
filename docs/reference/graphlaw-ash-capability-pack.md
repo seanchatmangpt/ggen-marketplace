@@ -30,7 +30,7 @@ operation count: the expected count is read from `gac:opCount`.
 
 | gate | contract |
 |---|---|
-| `010_registry_identity` | registry exists; schemaId exact; abiVersion integer >= 1; surfaceSha256 and registrySha256 match `^sha256:[0-9a-f]{64}$` |
+| `010_registry_identity` | registry exists; schemaId exact; abiVersion integer >= 1; surface and registry digests (blake3 or legacy sha256 key family) match `^(blake3|sha256):[0-9a-f]{64}$` |
 | `020_op_count_contract` | opCount and dialectCount are integers equal to the counted capabilities and dialects; back-references resolve |
 | `030_op_order_contract` | opOrder unique, integer, within 1..n (contiguous); opName unique |
 | `040_field_type_vocabulary` | fieldType is in the closed 14-type vocabulary |
@@ -45,9 +45,26 @@ operation count: the expected count is read from `gac:opCount`.
 | `130_model_reference_closure_contract` | modelFieldOf names a model; `model:`/`list<model:` types name an existing model; `enum:` types name an existing `gac:ModelEnum`; enum values point at an enum |
 | `140_model_enum_contract` | every enum has a name, order and at least one value; values carry non-empty text and an order; order and text unique per enum |
 | `150_lease_receipt_required_fields_contract` | only when any `gac:Model` exists: Lease, SignedLease, Receipt and Attestation exist with their required fields at the declared type and required flag |
-| `160_limit_scope_contract` | limit names are snake_case; a limit that declares scope, unit or source declares all three, scope is `abi`/`hooks`/`n3`/`plan`/`wasm`, unit is `bytes`/`count`/`steps`/`firings`/`rounds`/`quads`; bare legacy limits stay clean |
+| `160_limit_scope_contract` | limit names are snake_case; a limit that declares scope, unit or source declares all three, scope is `abi`/`duckdb`/`hooks`/`law`/`n3`/`plan`/`shacl`/`wasm`, unit is `bytes`/`count`/`steps`/`firings`/`rounds`/`quads`/`secs`; bare legacy limits stay clean |
 | `170_limit_completeness_contract` | only when a registry declares `gac:limitCount`: it equals the number of `gac:Limit` individuals; every limit has a name and a non-negative integer value; names unique |
-| `180_coverage_complete` | every op and native module has exactly one coverage row: GENERATED with artifact or UNSUPPORTED(generator-capability) with reason and note |
+| `180_coverage_complete` | ledger-conditional: op rows and module rows are required only when the graph declares any `gac:CapabilityCoverage` row (identity-only registry unions carry no ledger); each row is GENERATED with artifact or UNSUPPORTED(generator-capability) with reason and note |
+| `190_refusal_kind_class_contract` | every `refusal_kinds` vocabulary entry has a `gac:RefusalKindClass` with equal `gac:refusalKindName` and a non-empty `gac:errorClass`; a registry with no refusal kinds is not checked |
+
+## Projection target and bindings
+
+The projection target is a graph fact, `gac:ProjectionTarget`, read by `queries/target.rq`
+(`?namespace ?path_prefix ?copyright_holder`). Properties: `gac:targetNamespace` (default
+`AshGraphLaw`), `gac:targetPathPrefix` (default `ash_graphlaw`), `gac:targetCopyrightHolder`
+(default `graphlaw contributors`); declare at most one. `gac:OpBinding` individuals bind an op by
+`gac:bindingOp` with optional `gac:bindingResultModule`, `gac:bindingLegacy`,
+`gac:bindingOverrides`. The qualification consumer binds `law` (result module
+`AshGraphLaw.Admitted`, legacy true), `sniff` (legacy true) and `sparql` (legacy false); see
+`qualification/consumer.ttl`.
+
+## Vendored registry identity
+
+`ontology.ttl` carries one individual, the identity block of the GraphLaw registry at
+`graphlaw_version` 26.11.25 (abi 1, opCount 14, dialectCount 14, `gac:registryIdentityOnly true`).
 
 ## Typed models
 

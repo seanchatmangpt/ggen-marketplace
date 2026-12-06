@@ -1,0 +1,20 @@
+@prefix lsc: <https://fmam.dev/ns/langsec-cartridge#> .
+@prefix ex: <https://example.org/langsec-cartridge/pass/> .
+
+ex:code_E502 lsc:code "E502" .
+ex:rule_bad_magic a lsc:Rule ; lsc:ruleId "R02" ; lsc:reason "bad magic" ; lsc:refusesWith ex:code_E502 .
+ex:rule_short a lsc:Rule ; lsc:ruleId "R01" ; lsc:reason "short header" ; lsc:refusesWith ex:code_E502 .
+ex:rule_end a lsc:Rule ; lsc:ruleId "R13" ; lsc:reason "brotli missing 0x03 end byte" ; lsc:refusesWith ex:code_E502 .
+
+ex:v_ok a lsc:Vector ; lsc:vectorId "V-OK" ; lsc:vectorKind "envelope_parse" ; lsc:expect "accept" .
+ex:v_magic a lsc:Vector ; lsc:vectorId "V-R02" ; lsc:vectorKind "envelope_parse" ;
+    lsc:mutateOffset 0 ; lsc:mutateHex "00" ;
+    lsc:expect "refuse" ; lsc:expectRule ex:rule_bad_magic .
+ex:v_short a lsc:Vector ; lsc:vectorId "V-R01" ; lsc:vectorKind "envelope_parse" ;
+    lsc:truncateTo 47 ; lsc:expect "refuse" ; lsc:expectRule ex:rule_short .
+ex:v_br_ok a lsc:Vector ; lsc:vectorId "V-BR-OK" ; lsc:vectorKind "brotli_prefilter" ;
+    lsc:inputHex "0003" ; lsc:expect "accept" .
+ex:v_br_r13 a lsc:Vector ; lsc:vectorId "V-BR-R13" ; lsc:vectorKind "brotli_prefilter" ;
+    lsc:inputHex "0002" ; lsc:expect "refuse" ; lsc:expectRule ex:rule_end .
+ex:v_zs_ok a lsc:Vector ; lsc:vectorId "V-ZS-OK" ; lsc:vectorKind "zstd_decode" ;
+    lsc:inputHex "28B52FFD2000010000" ; lsc:expect "accept" ; lsc:expectOutLen 0 .

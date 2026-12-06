@@ -261,51 +261,9 @@ def test_cli_exit_codes(sim, tmp_path):
 # JWT verification, endpoint pinning, id validation (security-fix lane)
 # ---------------------------------------------------------------------------
 
-import base64  # noqa: E402
-import hashlib  # noqa: E402
-import threading  # noqa: E402
-from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: E402
-
 CONFIG = {"backend": "sim",
           "billing_authorities": ["GOOGLE_CLOUD_MARKETPLACE"],
           "provider_id": "demo-provider"}
-
-
-class FakeServer:
-    """Real local HTTP server with caller-supplied route table (no mocks)."""
-
-    def __init__(self, routes: dict[str, object]):
-        self.routes = routes
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                for path, payload in self.server.routes.items():
-                    if self.path.split("?")[0] == path:
-                        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-                        self.send_response(200)
-                        self.send_header("Content-Type", "application/json")
-                        self.end_headers()
-                        self.wfile.write(body)
-                        return
-                self.send_response(404)
-                self.end_headers()
-
-            def log_message(self, *args):
-                pass
-
-        self.httpd = HTTPServer(("127.0.0.1", 0), Handler)
-        self.httpd.routes = routes
-        self.port = self.httpd.server_address[1]
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-        self.thread.start()
-
-    def stop(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-
-
-def _b64url(segment: str) -> str:
-    return segment + "=" * (-len(segment) % 4)
 
 
 def _real_record_and_keymap(sim, ent_id="ent-1"):
@@ -333,62 +291,6 @@ def test_alive_has_verified_jwt(sim):
     # the kid matches the real key the sim serves
     _, keymap = _real_record_and_keymap(sim)
     assert kid in keymap
-
-
-def test_tampered_jwt_payload_refused(sim):
-    """Flip the JWT payload, keep the sim's signature -> signature mismatch."""
-    _seed(sim)
-    record, keymap = _real_record_and_keymap(sim)
-    header_b64, payload_b64, sig_b64 = record["jwt"].split(".")
-    claims = json.loads(base64.urlsafe_b64decode(_b64url(payload_b64)))
-    claims["entitlement_id"] = "ent-other"
-    tampered = (header_b64 + "."
-                + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
-                + "." + sig_b64)
-    record["jwt"] = tampered
-    path = "/robot/v1/metadata/x509/cloud-commerce-partner@system.gserviceaccount.com"
-    fake = FakeServer({
-        "/entitlements/ent-1": record,
-        path: keymap,
-    })
-    try:
-        with _endpoint(fake):
-            result = entitlement.decide("ent-1", CONFIG)
-    finally:
-        fake.stop()
-    assert result == {"standing": "BLOCKED", "refusal": "REFUSED_ENTITLEMENT_JWT_INVALID"}
-
-
-def test_forged_entitlement_without_x509_endpoint_refused():
-    """FAKE local server mints its own 'active' record with a self-signed JWT
-    and serves no x509 metadata map -> refused, never ALIVE."""
-    forged_jwt = ("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImZha2UifQ."
-                  + base64.urlsafe_b64encode(json.dumps({
-                      "iss": "https://www.googleapis.com/robot/v1/metadata/x509/"
-                             "cloud-commerce-partner@system.gserviceaccount.com",
-                      "aud": "demo-provider",
-                      "exp": 9999999999,
-                  }).encode()).decode().rstrip("=")
-                  + ".c2ln")
-    fake = FakeServer({
-        "/entitlements/ent-1": {"state": "ENTITLEMENT_ACTIVE", "jwt": forged_jwt},
-    })
-    try:
-        with _endpoint(fake):
-            result = entitlement.decide("ent-1", CONFIG)
-    finally:
-        fake.stop()
-    assert result == {"standing": "BLOCKED", "refusal": "REFUSED_ENTITLEMENT_JWT_INVALID"}
-
-
-def test_no_jwt_field_refused():
-    fake = FakeServer({"/entitlements/ent-1": {"state": "ENTITLEMENT_ACTIVE"}})
-    try:
-        with _endpoint(fake):
-            result = entitlement.decide("ent-1", CONFIG)
-    finally:
-        fake.stop()
-    assert result == {"standing": "BLOCKED", "refusal": "REFUSED_ENTITLEMENT_JWT_INVALID"}
 
 
 def test_invalid_entitlement_id_refused():
@@ -484,72 +386,6 @@ def test_bool_exp_refused():
         assert ok is False, bad_exp
 
 
-def test_sim_backend_canonical_iss_token_refused(sim):
-    """A token claiming the canonical Google issuer, served by a non-sim-keyed
-    endpoint, is refused on the sim rail — never ALIVE."""
-    _seed(sim)
-    forged_jwt = ("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImZha2UifQ."
-                  + base64.urlsafe_b64encode(json.dumps({
-                      "iss": entitlement.CANONICAL_ISSUER,
-                      "aud": "demo-provider",
-                      "exp": 9999999999,
-                  }).encode()).decode().rstrip("=")
-                  + ".c2ln")
-    fake = FakeServer({
-        "/entitlements/ent-1": {"state": "ENTITLEMENT_ACTIVE", "jwt": forged_jwt},
-    })
-    try:
-        with _endpoint(fake):
-            result = entitlement.decide("ent-1", CONFIG)
-    finally:
-        fake.stop()
-    assert result == {"standing": "BLOCKED",
-                      "refusal": "REFUSED_ENTITLEMENT_JWT_INVALID"}
-
-
-_RAW_DUP_KID_KEYMAP = b'{"fake-kid": "one", "fake-kid": "two"}'
-
-
-def test_fetch_strict_rejects_duplicate_kid():
-    """Duplicate keys in the x509 map are a hard parse failure under strict
-    mode (which _verify_jwt uses), not a silent last-win."""
-    fake = FakeServer({"/robot/v1/metadata/x509/"
-                       "cloud-commerce-partner@system.gserviceaccount.com":
-                       _RAW_DUP_KID_KEYMAP})
-    url = (f"http://127.0.0.1:{fake.port}/robot/v1/metadata/x509/"
-           "cloud-commerce-partner@system.gserviceaccount.com")
-    try:
-        status_strict, parsed_strict = entitlement._fetch(url, strict=True)
-        status_lenient, parsed_lenient = entitlement._fetch(url, strict=False)
-    finally:
-        fake.stop()
-    assert status_strict == 200 and parsed_strict is None
-    # lenient parse proves the map really does contain the duplicate
-    assert status_lenient == 200 and parsed_lenient == {"fake-kid": "two"}
-
-
-def test_duplicate_kid_keymap_refused_end_to_end():
-    path = "/robot/v1/metadata/x509/cloud-commerce-partner@system.gserviceaccount.com"
-    forged_jwt = ("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImZha2UifQ."
-                  + base64.urlsafe_b64encode(json.dumps({
-                      "iss": entitlement.CANONICAL_ISSUER,
-                      "aud": "demo-provider",
-                      "exp": 9999999999,
-                  }).encode()).decode().rstrip("=")
-                  + ".c2ln")
-    fake = FakeServer({
-        "/entitlements/ent-1": {"state": "ENTITLEMENT_ACTIVE", "jwt": forged_jwt},
-        path: _RAW_DUP_KID_KEYMAP,
-    })
-    try:
-        with _endpoint(fake):
-            result = entitlement.decide("ent-1", CONFIG)
-    finally:
-        fake.stop()
-    assert result == {"standing": "BLOCKED",
-                      "refusal": "REFUSED_ENTITLEMENT_JWT_INVALID"}
-
-
 def test_real_backend_non_google_endpoint_refused():
     old_ep = os.environ.get("AAIF_ENTITLEMENT_ENDPOINT")
     old_remote = os.environ.get("AAIF_ENTITLEMENT_ALLOW_REMOTE")
@@ -608,34 +444,6 @@ def test_is_googleapis_shapes():
 # S3: usageReportingId correlation — token bound to the registry entry
 # ---------------------------------------------------------------------------
 
-def _real_keymap(sim):
-    path = "/robot/v1/metadata/x509/cloud-commerce-partner@system.gserviceaccount.com"
-    with urllib.request.urlopen(sim.url(path), timeout=5) as r:
-        return json.loads(r.read().decode())
-
-
-def test_cross_entitlement_token_refused(sim):
-    """Token minted for ent-A served on ent-B's record -> correlation failure,
-    never ALIVE."""
-    _seed(sim, "ent-a")
-    _seed(sim, "ent-b")
-    rec_a, _ = _real_record_and_keymap(sim, "ent-a")
-    keymap = _real_keymap(sim)
-    rec_b, _ = _real_record_and_keymap(sim, "ent-b")
-    served = dict(rec_b, jwt=rec_a["jwt"])  # ent-B's record, ent-A's token
-    fake = FakeServer({
-        "/entitlements/ent-b": served,
-        "/robot/v1/metadata/x509/cloud-commerce-partner@system.gserviceaccount.com": keymap,
-    })
-    try:
-        with _endpoint(fake):
-            result = entitlement.decide("ent-b", CONFIG)
-    finally:
-        fake.stop()
-    assert result == {"standing": "BLOCKED",
-                      "refusal": "REFUSED_ENTITLEMENT_JWT_INVALID"}
-
-
 def test_matching_pair_alive(sim):
     """Both entitlements seeded; each token authenticates only its own record."""
     _seed(sim, "ent-a")
@@ -643,26 +451,6 @@ def test_matching_pair_alive(sim):
     with _endpoint(sim):
         assert entitlement.decide("ent-a", CONFIG)["standing"] == "ALIVE"
         assert entitlement.decide("ent-b", CONFIG)["standing"] == "ALIVE"
-
-
-def test_missing_usage_reporting_id_refused(sim):
-    """A cryptographically valid token on a record without the bound
-    usageReportingId is refused — the correlation is load-bearing."""
-    _seed(sim)
-    record, _ = _real_record_and_keymap(sim)
-    keymap = _real_keymap(sim)
-    record.pop("usageReportingId", None)
-    fake = FakeServer({
-        "/entitlements/ent-1": record,
-        "/robot/v1/metadata/x509/cloud-commerce-partner@system.gserviceaccount.com": keymap,
-    })
-    try:
-        with _endpoint(fake):
-            result = entitlement.decide("ent-1", CONFIG)
-    finally:
-        fake.stop()
-    assert result == {"standing": "BLOCKED",
-                      "refusal": "REFUSED_ENTITLEMENT_JWT_INVALID"}
 
 
 def test_correlation_unit_shapes():

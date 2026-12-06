@@ -82,10 +82,10 @@ GT_FILES=()
 for rel in "${FLEET_WORKGRAPHS[@]}"; do
   [ -f "$HOME/$rel" ] && GT_FILES+=(--file "$HOME/$rel")
 done
+GT_RC=0
 python3 scripts/git_trust_court.py "${GT_FILES[@]}" \
   --json "$TMP/git-trust-detail.json" \
-  >"$TMP/git-trust-stdout.txt" 2>"$TMP/git-trust-stderr.txt"
-GT_RC=$?
+  >"$TMP/git-trust-stdout.txt" 2>"$TMP/git-trust-stderr.txt" || GT_RC=$?
 echo "git_trust_court.py exit: $GT_RC (adjudicated below)"
 echo "::endgroup::"
 
