@@ -1,0 +1,37 @@
+---
+to: ".github/workflows/lean_action_ci.yml"
+sparql:
+  project: |
+    PREFIX lb: <urn:oid:1.3.6.1.4.1.0.20.20261221.2#>
+    SELECT ?libName ?leanToolchain
+    WHERE {
+      ?p a lb:Project ;
+         lb:libName ?libName ;
+         lb:leanToolchain ?leanToolchain .
+    }
+force: true
+skip_empty: true
+---
+{% for p in project %}# RENDERED by `ggen sync` from ggen-marketplace/packs/lean-lake-base-pack (26.12.21)
+name: Lean Action CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and verify ({{ p.libName }})
+        uses: leanprover/lean-action@v1
+        with:
+          auto-config: true
+          toolchain: {{ p.leanToolchain }}
+          build-args: {{ p.libName }}
+          use-mathlib-cache: false
+{% endfor %}
