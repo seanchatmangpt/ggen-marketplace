@@ -1,0 +1,44 @@
+---
+to: "GeneratedCliIo.lean"
+sparql:
+  specs: |
+    PREFIX lb: <urn:oid:1.3.6.1.4.1.0.20.20261221.2#>
+    SELECT ?cliName ?cliNamespace ?cliModule ?cliCommand
+    WHERE {
+      ?s a lb:CliSpec ;
+         lb:cliName ?cliName ;
+         lb:cliNamespace ?cliNamespace ;
+         lb:cliModule ?cliModule ;
+         lb:cliCommand ?cliCommand .
+    }
+    ORDER BY ?cliNamespace ?cliName
+force: true
+skip_empty: true
+---
+-- RENDERED by `ggen sync` from ggen-marketplace/packs/lean-lake-base-pack (26.12.21)
+-- Candidate Lean: admitted only by `lake build`. ggen renders; Lean admits.
+{% for s in specs %}import {{ s.cliModule }}
+{% endfor %}
+{% for s in specs %}
+namespace {{ s.cliNamespace }}
+
+def {{ s.cliName }}Usage : String :=
+  "usage: {{ s.cliCommand }} [--help]"
+
+def {{ s.cliName }}Dispatch (args : List String) : IO UInt32 := do
+  match args with
+  | [] =>
+      IO.eprintln {{ s.cliName }}Usage
+      pure 1
+  | ["--help"] =>
+      IO.println {{ s.cliName }}Usage
+      pure 0
+  | ["{{ s.cliCommand }}"] =>
+      IO.println "ok"
+      pure 0
+  | _ =>
+      IO.eprintln {{ s.cliName }}Usage
+      pure 1
+
+end {{ s.cliNamespace }}
+{% endfor %}

@@ -1,0 +1,49 @@
+---
+to: "GeneratedRegistry.lean"
+sparql:
+  registries: |
+    PREFIX lb: <urn:oid:1.3.6.1.4.1.0.20.20261221.2#>
+    SELECT ?registryName ?registryNamespace ?registryDoc
+    WHERE {
+      ?r a lb:ListRegistry ;
+         lb:registryName ?registryName ;
+         lb:registryNamespace ?registryNamespace ;
+         lb:registryDoc ?registryDoc .
+    }
+    ORDER BY ?registryName
+  entries: |
+    PREFIX lb: <urn:oid:1.3.6.1.4.1.0.20.20261221.2#>
+    SELECT ?entryRegistry ?entryName ?entryCode
+    WHERE {
+      ?e a lb:RegistryEntry ;
+         lb:entryRegistry ?entryRegistry ;
+         lb:entryName ?entryName ;
+         lb:entryCode ?entryCode .
+    }
+    ORDER BY ?entryRegistry ?entryName
+force: true
+skip_empty: true
+---
+-- RENDERED by `ggen sync` from ggen-marketplace/packs/lean-lake-base-pack (26.12.21)
+-- Candidate Lean: admitted only by `lake build`. ggen renders; Lean admits.
+{% for r in registries %}
+namespace {{ r.registryNamespace }}
+
+/-- {{ r.registryDoc }} -/
+def {{ r.registryName }} : List (String × String) :=
+  [{% for e in entries %}{% if e.entryRegistry == r.registryName %}("{{ e.entryName }}", "{{ e.entryCode }}"), {% endif %}{% endfor %}]
+
+def {{ r.registryName }}Names : List String :=
+  {{ r.registryName }}.map Prod.fst
+
+def {{ r.registryName }}Codes : List String :=
+  {{ r.registryName }}.map Prod.snd
+
+theorem {{ r.registryName }}NamesNodup : {{ r.registryName }}Names.Nodup := by
+  decide
+
+theorem {{ r.registryName }}CodesNodup : {{ r.registryName }}Codes.Nodup := by
+  decide
+
+end {{ r.registryNamespace }}
+{% endfor %}

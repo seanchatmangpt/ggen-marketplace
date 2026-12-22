@@ -1,0 +1,49 @@
+---
+to: "GeneratedLatticeWitness.lean"
+sparql:
+  nodes: |
+    PREFIX lb: <urn:oid:1.3.6.1.4.1.0.20.20261221.2#>
+    SELECT ?nodeName ?nodeRank ?nodeParent
+    WHERE {
+      ?n a lb:LatticeNode ;
+         lb:nodeName ?nodeName ;
+         lb:nodeRank ?nodeRank ;
+         lb:nodeParent ?nodeParent .
+    }
+    ORDER BY ?nodeRank ?nodeName
+force: true
+skip_empty: true
+---
+-- RENDERED by `ggen sync` from ggen-marketplace/packs/lean-lake-base-pack (26.12.21)
+-- Candidate Lean: admitted only by `lake build`. ggen renders; Lean admits.
+
+namespace GeneratedLatticeWitness
+
+def latticeEntries : List (String × Nat × String) :=
+  [{% for n in nodes %}("{{ n.nodeName }}", {{ n.nodeRank }}, "{{ n.nodeParent }}"){% if not loop.last %}, {% endif %}{% endfor %}]
+
+def nodeNames : List String :=
+  latticeEntries.map Prod.fst
+
+def rankOf (target : String) : Option Nat :=
+  match latticeEntries.find? (fun item => item.1 == target) with
+  | some item => some item.2.1
+  | none => none
+
+def parentOf (target : String) : Option String :=
+  match latticeEntries.find? (fun item => item.1 == target) with
+  | some item => some item.2.2
+  | none => none
+
+theorem nodeNamesNodup : nodeNames.Nodup := by
+  decide
+
+{% for n in nodes %}
+theorem rankWitness{{ n.nodeName }} : rankOf "{{ n.nodeName }}" = some {{ n.nodeRank }} := by
+  decide
+
+theorem parentWitness{{ n.nodeName }} : parentOf "{{ n.nodeName }}" = some "{{ n.nodeParent }}" := by
+  decide
+{% endfor %}
+
+end GeneratedLatticeWitness
