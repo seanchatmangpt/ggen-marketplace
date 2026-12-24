@@ -153,14 +153,18 @@ fn real_cli_{{ cmd.noun | snake_case }}_{{ cmd.verb | snake_case }}_matches_admi
     );
     let value = parse_stdout(&output);
 {%- if cmd.behavior_kind == "filesystem-write" %}
-    let digest = value["blake3"].as_str().expect("write receipt must contain a BLAKE3 digest");
-    assert_eq!(digest.len(), 64, "BLAKE3 digest must be 32 bytes in hexadecimal");
+    let digest = value["sha512"].as_str().expect("write receipt must contain a SHA-512 digest");
+    assert!(digest.starts_with("sha512:"), "SHA-512 digest must use the sha512: prefix");
+    assert_eq!(digest.len(), 135, "SHA-512 digest must be sha512: plus 64 bytes in hexadecimal");
     let persisted = workspace
         .path()
         .join({{ cmd.root_path | json_encode | safe }})
         .join(format!("{}.json", {{ id_test_value | json_encode | safe }}));
     let bytes = fs::read(&persisted).expect("filesystem behavior must persist the admitted record");
-    assert_eq!(blake3::hash(&bytes).to_hex().as_str(), digest);
+    assert_eq!(
+        format!("sha512:{:x}", <sha2::Sha512 as sha2::Digest>::digest(&bytes)),
+        digest
+    );
 
     let duplicate = workspace.run(
         {{ cmd.noun | json_encode | safe }},
